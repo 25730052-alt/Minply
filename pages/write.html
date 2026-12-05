@@ -41,7 +41,10 @@
 
         <fieldset class="rating-field">
           <legend class="lb">내 평점</legend>
-          <div class="rating-picker" id="ratingPicker" role="radiogroup" aria-label="내 평점 선택"></div>
+          <div class="rating-control">
+            <div class="rating-picker" id="ratingPicker" role="radiogroup" aria-label="내 평점 선택"></div>
+            <output class="rating-value" id="ratingValue" aria-live="polite">선택 안 함</output>
+          </div>
           <button type="button" class="rating-clear" id="ratingClear">평점 선택 안 함</button>
         </fieldset>
 

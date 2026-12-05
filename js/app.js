@@ -1612,6 +1612,7 @@
                         </button>`;
                     }).join('')}
                 </span>`).join('');
+            $('#ratingValue').textContent = draft.rating ? `${formatRating(draft.rating)} / 5` : '선택 안 함';
             $('#ratingClear').hidden = !draft.rating;
         }
         function renderViewType() {
