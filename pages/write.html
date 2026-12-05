@@ -45,7 +45,9 @@
             <div class="rating-picker" id="ratingPicker" role="radiogroup" aria-label="내 평점 선택"></div>
             <output class="rating-value" id="ratingValue" aria-live="polite">선택 안 함</output>
           </div>
-          <button type="button" class="rating-clear" id="ratingClear">평점 선택 안 함</button>
+          <button type="button" class="rating-clear" id="ratingClear" aria-label="평점 선택 해제">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
         </fieldset>
 
         <label class="lb" for="oneLine">한 줄 평 <span class="count" id="oneLineCount">0/50</span></label>

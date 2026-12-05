@@ -14,7 +14,7 @@
         anonKey: ''
     };
     const STORE = { tickets: 'ticketbook.tickets', user: 'ticketbook.user', users: 'ticketbook.users', session: 'ticketbook.session', hasAccount: 'ticketbook.hasAccount', favorites: 'ticketbook.favorites' };
-    const SESSION = { next: 'ticketbook.next', draft: 'ticketbook.draft', search: 'ticketbook.search', my: 'ticketbook.my' };
+    const SESSION = { next: 'ticketbook.next', draft: 'ticketbook.draft', search: 'ticketbook.search', movieOrigin: 'ticketbook.movieOrigin', my: 'ticketbook.my' };
     const PRESET_TAGS = ['#설렘', '#혼자', '#눈물', '#친구와', '#재관람'];
     const FALLBACK_MOVIE_POSTERS = {
         496243: 'https://image.tmdb.org/t/p/w500/jjHccoFjbqlfr4VGLVLT7yek0Xn.jpg',
@@ -68,7 +68,12 @@
         "438631": "우주에서 가장 귀한 자원 스파이스가 나는 사막 행성 아라키스. 이 행성을 다스리게 된 아트레이데스 가문의 후계자 폴은 거대한 음모 속에서 가족을 잃고, 사막 민족 프레멘과 함께 자신의 운명을 마주한다."
     };
     const FALLBACK_MOVIES = {
-        genres: [[28, '액션'], [18, '드라마'], [35, '코미디'], [878, 'SF'], [10749, '로맨스'], [53, '스릴러'], [16, '애니메이션'], [27, '공포']]
+        genres: [
+            [12, '모험'], [14, '판타지'], [16, '애니메이션'], [18, '드라마'], [27, '공포'],
+            [28, '액션'], [35, '코미디'], [36, '역사'], [37, '서부'], [53, '스릴러'],
+            [80, '범죄'], [99, '다큐멘터리'], [878, 'SF'], [9648, '미스터리'], [10402, '음악'],
+            [10749, '로맨스'], [10751, '가족'], [10752, '전쟁'], [10770, 'TV 영화']
+        ]
             .map(([id, name]) => ({ id, name })),
         movies: [
             [496243, '기생충', '2019-05-30', [35, 53, 18], 98, ['theater', 'ott']], [157336, '인터스텔라', '2014-11-06', [18, 878], 96, ['theater', 'ott']],
@@ -82,7 +87,7 @@
             voteAverage: FALLBACK_VOTE_AVERAGES[movieId] || 0, overview: FALLBACK_OVERVIEWS[movieId] || '', source: 'json'
         }))
     };
-    /* 넷플릭스에서만 볼 수 있는 최신 화제작 (OTT 전용) — movies.json(TMDB 데이터)과 같은 필드 구조.
+    /* 넷플릭스 OTT 작품과 사용자가 제공한 TOP 10.
        서버가 movies.json을 새로 만들어도 사라지지 않도록 앱에 따로 두고 시작할 때 합친다. */
     const NETFLIX_ORIGINAL_MOVIES = [
             { movieId: 803796, title: "케이팝 데몬 헌터스", originalTitle: "KPop Demon Hunters", releaseDate: '2025-06-20', genreIds: [16, 14, 10402, 35], popularity: 140, voteAverage: 7.5, runtime: 95,
@@ -105,8 +110,46 @@
               overview: "1970년, 일본에서 출발한 여객기가 납치되어 평양으로 향한다. 비행기를 다른 곳에 내려앉히기 위해 정체불명의 해결사 ‘아무개’와 젊은 공군 중위가 비밀 작전에 투입되고, 한국·일본·미국의 계산이 뒤엉킨다. 실화에서 출발한 블랙코미디." },
             { movieId: 7100005, title: "대홍수", originalTitle: "The Great Flood", releaseDate: '2025-12-19', genreIds: [878, 18, 28], popularity: 100, voteAverage: 5.4, runtime: 107,
               posterPath: 'https://images.justwatch.com/poster/340369492/s718/the-great-flood-2025.jpg',
-              overview: "소행성 충돌로 녹아내린 빙하가 지구를 덮친 마지막 날. 인공지능 연구원 안나는 어린 아들과 함께 물에 잠겨가는 아파트를 빠져나가려 하고, 그녀를 데려가라는 임무를 받은 보안팀원 희조가 나타나며 인류의 미래가 걸린 선택이 시작된다." }
-    ].map((movie) => ({ ...movie, availableOn: ['ott'], ottProvider: '넷플릭스', source: 'json', voteCount: 0 }));
+              overview: "소행성 충돌로 녹아내린 빙하가 지구를 덮친 마지막 날. 인공지능 연구원 안나는 어린 아들과 함께 물에 잠겨가는 아파트를 빠져나가려 하고, 그녀를 데려가라는 임무를 받은 보안팀원 희조가 나타나며 인류의 미래가 걸린 선택이 시작된다." },
+            { movieId: 9200201, title: '오케이 마담2', originalTitle: 'OKAY! Madam 2', netflixRank: 1, releaseYear: '2026', genreIds: [28, 35], posterPath: 'data/netflix-top10/01.png',
+              overview: '가족과 가게 문제로 지친 미영은 크루즈 여행 중 납치 사건에 휘말리고, 전직 요원의 실력을 되살려 가족을 구하러 나선다.' },
+            { movieId: 9200202, title: '경주기행', originalTitle: '경주기행', netflixRank: 2, releaseYear: '2026', genreIds: [80], posterPath: 'data/netflix-top10/02.png',
+              overview: '막내의 실종 이후 오랜만에 경주로 향한 엄마와 세 딸은 여행길에 숨겨진 낯선 남자를 발견하고, 가족의 복수 계획을 마주한다.' },
+            { movieId: 9200203, title: '스파이더맨: 브랜드 뉴 데이', originalTitle: 'Spider-Man: Brand New Day', netflixRank: 3, releaseYear: '2026', genreIds: [28, 12, 14], posterPath: 'data/netflix-top10/03.png',
+              overview: '모두의 기억에서 사라진 피터 파커는 새 능력을 통제하려 애쓰며, 정체를 아는 적과 맞서 MJ와 뉴욕을 지키려 한다.' },
+            { movieId: 9200204, title: '가능한 사랑', originalTitle: 'Possible Love', netflixRank: 4, releaseYear: '2026', genreIds: [18], posterPath: 'data/netflix-top10/04.png',
+              overview: '해고 노동자 부부와 다큐멘터리 감독 부부가 제작 과정에서 만나 서로의 삶과 감춰 둔 욕망을 마주한다.' },
+            { movieId: 9200205, title: '콰지모도, 파리의 영혼', originalTitle: 'Quasimodo', netflixRank: 5, releaseYear: '2026', genreIds: [18], posterPath: 'data/netflix-top10/05.png',
+              overview: '1830년 파리, 의학 실험을 피해 달아난 꼽추가 콜레라와 정치적 혼란 속에서 이루어질 수 없는 사랑에 휘말린다.' },
+            { movieId: 9200206, title: '크리스마스 캐럴', originalTitle: 'Christmas Carol', netflixRank: 6, releaseYear: '2022', genreIds: [18, 28], posterPath: 'data/netflix-top10/06.png',
+              overview: '쌍둥이 동생의 죽음을 파헤치려 소년원에 들어간 형은 그곳의 폭력과 비밀에 맞서 사건의 진실을 좇는다.' },
+            { movieId: 9200207, title: '모스키토 볼: 전쟁의 마지막 터치다운', originalTitle: 'The Mosquito Bowl', netflixRank: 7, releaseYear: '2026', genreIds: [10752], posterPath: 'data/netflix-top10/07.png',
+              overview: '진주만 공습 뒤 해병대에 자원한 대학 미식축구 선수들이 전쟁터에서 전우애와 전쟁의 대가를 깨닫는다.' },
+            { movieId: 9200208, title: '스텝스', originalTitle: 'Steps', netflixRank: 8, releaseYear: '2026', genreIds: [16, 10751], posterPath: 'data/netflix-top10/08.png',
+              overview: '신데렐라의 의붓자매 릴리스가 요정 대모의 지팡이를 훔치면서 익숙한 동화의 이야기가 뒤집힌다.' },
+            { movieId: 9200209, title: '사마귀', originalTitle: 'Mantis', netflixRank: 9, releaseYear: '2025', genreIds: [28], posterPath: 'data/netflix-top10/09.png',
+              overview: '규칙이 무너진 킬러 업계에서 사마귀와 라이벌 재이, 은퇴한 전설 독고가 최고 자리를 놓고 맞붙는다.' },
+            { movieId: 9200210, title: '인 더 그레이', originalTitle: 'In the Grey', netflixRank: 10, releaseYear: '2026', genreIds: [28, 80], posterPath: 'data/netflix-top10/10.png',
+              overview: '채무 회수를 맡은 변호사는 전직 특수부대원들과 팀을 꾸려 부패한 거물에게서 거액을 되찾는 작전을 세운다.' }
+    ].map((movie) => ({
+        ...movie,
+        releaseDate: movie.releaseDate || '',
+        genreIds: movie.genreIds || [],
+        popularity: movie.popularity || (movie.netflixRank ? 11 - movie.netflixRank : 0),
+        voteAverage: movie.voteAverage || 0,
+        voteCount: movie.voteCount || 0,
+        availableOn: ['ott'],
+        ottProvider: '넷플릭스',
+        source: 'json'
+    }));
+    const netflixTop10Rating = (rank) => Math.round((5 - Number(rank) / 10) * 10) / 10;
+    const CGV_GENRE_IDS_BY_MOVIE_ID = {
+        30001948: [16, 14, 35], 30001643: [9648, 18], 30001771: [16], 30001783: [99001],
+        30001992: [28], 30001452: [16], 30001367: [16], 30001787: [14, 10749, 35],
+        30001946: [27], 30001811: [28], 78656: [16, 14], 30001551: [28, 53, 12],
+        87298: [16, 18], 30001810: [18], 30001322: [28, 53], 77390: [18],
+        30001576: [35, 18], 30001297: [878, 53, 28], 30000418: [99001], 89727: [18]
+    };
     const FALLBACK_SAMPLES = {
         samples: [
             { movieId: 157336, dayOfMonth: 3, viewType: 'theater', place: '용산 아이맥스', oneLineReview: '시간이 이렇게 아플 수 있다니.', diary: '엔딩 크레딧이 올라가도 한참 일어나지 못했다. 사운드가 몸을 울리는 경험이었다.', tags: ['#눈물', '#혼자'] },
@@ -190,42 +233,58 @@
         ]
     };
     const FALLBACK_CGV_CHART = {
-        asOf: '2026-11-09',
+        asOf: '2026-12-06',
         movies: [
-            { movieId: 30001367, title: '극장판 치이카와-인어 섬의 비밀', releaseDate: '2026-09-30', posterPath: 'https://cdn.cgv.co.kr/cgvpomsfilm/Movie/Thumbnail/Poster/030001/30001367/30001367_320.jpg', overview: '치이카와와 친구들은 초대장을 받고 바닷속 인어 섬으로 향한다. 즐거운 휴가를 기대했지만, 섬에서 벌어지는 수상한 일들과 숨겨진 비밀을 마주한다.', genreIds: [16], availableOn: ['theater'], source: 'cgv', rank: 3, cgvRank: 3, cgvReservationRate: 17.3, cgvEggIndex: 93, cgvAdmissions: '278.8만' },
-            { movieId: 30001610, title: '명탐정 코난-30호 살인 사건', releaseDate: '2026-11-05', posterPath: 'https://cdn.cgv.co.kr/cgvpomsfilm/Movie/Thumbnail/Poster/030001/30001610/30001610_320.jpg', overview: '신권 위조지폐 사건의 단서를 쫓던 코난과 친구들. 현장에 남은 흔적을 따라 범인의 계획과 사건 뒤에 감춰진 진실을 밝혀 나간다.', genreIds: [16, 28, 9648], availableOn: ['theater'], source: 'cgv', rank: 4, cgvRank: 4, cgvReservationRate: 6.9, cgvEggIndex: 91, cgvAdmissions: '10.8만' },
-            { movieId: 30001550, title: '최종면접', releaseDate: '2026-11-04', posterPath: 'https://cdn.cgv.co.kr/cgvpomsfilm/Movie/Thumbnail/Poster/030001/30001550/30001550_320.jpg', overview: '최종 합격자를 가리기 위해 마지막 면접에 모인 지원자들. 예측할 수 없는 과제와 선택이 이어지며, 서로의 진짜 의도와 평가의 기준이 드러난다.', genreIds: [9648], availableOn: ['theater'], source: 'cgv', rank: 6, cgvRank: 6, cgvReservationRate: 6.1, cgvEggIndex: 95, cgvAdmissions: '16.6만' },
-            { movieId: 30001323, title: '오디세이', releaseDate: '2026-08-05', posterPath: 'https://cdn.cgv.co.kr/cgvpomsfilm/Movie/Thumbnail/Poster/030001/30001323/30001323_320.jpg', overview: '트로이 전쟁을 마친 오디세우스는 고향 이타카로 돌아가기 위해 긴 항해를 시작한다. 신화 속 괴물과 예측할 수 없는 시련을 지나며 가족과 고향을 향한 여정을 이어간다.', genreIds: [28, 18, 12], availableOn: ['theater'], source: 'cgv', rank: 8, cgvRank: 8, cgvReservationRate: 2.9, cgvEggIndex: 98, cgvAdmissions: '1,234.8만' },
-            { movieId: 1263337, title: '하트 오브 비스트', releaseDate: '2026-10-28', posterPath: 'https://image.tmdb.org/t/p/w500/zC4E522V1n3H4SGdYOaiqhF5DnS.jpg', overview: '혹독한 알래스카에 추락한 전직 특수부대 조종사와 그의 군견. 구조를 기다릴 수 없는 두 동료는 거친 자연 속에서 살아남기 위해 힘을 합친다.', genreIds: [12, 53], availableOn: ['theater'], source: 'cgv', rank: 9, cgvRank: 9, cgvReservationRate: 2.6, cgvEggIndex: 97, cgvAdmissions: '37.9만' },
-            { movieId: 30001569, title: '와일드 호스 나인', releaseDate: '2026-11-04', posterPath: 'https://cdn.cgv.co.kr/cgvpomsfilm/Movie/Thumbnail/Poster/030001/30001569/30001569_320.jpg', overview: '1970년대 칠레를 무대로, 임무를 수행하던 요원들의 계획은 현지의 격변과 뜻밖의 만남 속에서 흔들리기 시작한다. 서로 다른 목적과 신념이 얽히며 선택의 순간이 다가온다.', genreIds: [9648, 80, 53], availableOn: ['theater'], source: 'cgv', rank: 15, cgvRank: 15, cgvReservationRate: 1.3, cgvEggIndex: 97, cgvAdmissions: '2.1만' },
-            { movieId: 30000103, title: '극장판 체인소 맨-레제편', releaseDate: '2025-09-24', posterPath: 'https://cdn.cgv.co.kr/cgvpomsfilm/Movie/Thumbnail/Poster/030000/30000103/30000103_320.jpg', overview: '전기톱의 악마로 살아가는 덴지는 카페에서 레제를 만나 처음으로 평범한 일상을 꿈꾼다. 그러나 그녀와 가까워질수록 위험한 싸움에 휘말리고, 사랑과 생존 사이에서 선택해야 한다.', genreIds: [28, 16, 12], availableOn: ['theater'], source: 'cgv', rank: 19, cgvRank: 19, cgvReservationRate: 0.9, cgvEggIndex: 96, cgvAdmissions: '346.4만' },
-            { movieId: 30001297, title: '호프', releaseDate: '2026-07-15', posterPath: 'https://cdn.cgv.co.kr/cgvpomsfilm/Movie/Thumbnail/Poster/030001/30001297/30001297_320.jpg', overview: '외딴 항구 마을에서 정체를 알 수 없는 사건이 벌어진다. 주민들은 마을을 덮친 위협에 맞서고, 혼란이 커질수록 그곳에 감춰져 있던 진실도 모습을 드러낸다.', genreIds: [878, 53, 28], availableOn: ['theater'], source: 'cgv', rank: 23, cgvRank: 23, cgvReservationRate: 0.5, cgvEggIndex: 85, cgvAdmissions: '459.8만' },
-            { movieId: 30001314, title: '암살자(들)', releaseDate: '2026-09-23', posterPath: 'https://cdn.cgv.co.kr/cgvpomsfilm/Movie/Thumbnail/Poster/030001/30001314/30001314_320.jpg', overview: '한 건의 작전을 둘러싸고 서로 다른 목적을 지닌 암살자들이 맞붙는다. 계획이 어긋나고 동맹과 적의 경계가 흐려지면서, 모두가 살아남기 위한 추격전이 시작된다.', genreIds: [80, 18], availableOn: ['theater'], source: 'cgv', rank: 24, cgvRank: 24, cgvReservationRate: 0.4, cgvEggIndex: 92, cgvAdmissions: '347.6만' }
-        ]
+            [3, 30001948, '극장판 짱구는 못말려-기기괴괴! 나의 요괴 바캉스', '2026-12-03', 3.19, 97, '5.6만'],
+            [4, 30001643, '폭설', '2026-11-18', 2.52, 89, '96.2만'],
+            [5, 30001771, '아기상어 크리스마스 스페셜-산타 선발 대회', '2026-12-05', 2.49, 99, '841'],
+            [6, 30001783, '임영웅│아임 히어로 더 스타디움 2', '2026-11-18', 2.3, 100, '10.5만'],
+            [7, 30001992, '듄-파트 2 특별판', '2026-12-02', 1.65, 99, '1.5만'],
+            [8, 30001452, '헥스-마녀왕국', '2026-11-25', 1.28, 94, '21만'],
+            [9, 30001367, '극장판 치이카와-인어 섬의 비밀', '2026-09-30', 1.04, 93, '319.1만'],
+            [10, 30001787, '러브 와이파이 궁', '2026-12-02', 0.57, 86, '1.1만'],
+            [12, 30001946, '마더 민-붉은 마녀', '2026-12-05', 0.41, 97, '0'],
+            [13, 30001811, '슬픈 열대', '2026-11-25', 0.38, 81, '17.8만'],
+            [15, 78656, '극장판 진격의 거인-자유의 날개', '2015-12-10', 0.29, 96, '3.2만'],
+            [16, 30001551, '헝거게임 50번째 추첨의 날', '2026-11-18', 0.26, 92, '17.3만'],
+            [17, 87298, '블루 자이언트', '2023-10-18', 0.2, 98, '13.7만'],
+            [18, 30001810, '머지않아, 이별입니다', '2026-12-02', 0.18, 91, '1.3만'],
+            [19, 30001322, '폴2-데드포인트', '2026-11-11', 0.16, 87, '29만'],
+            [20, 77390, '인사이드 르윈', '2014-02-01', 0.16, 93, '11.2만'],
+            [21, 30001576, '완벽한 초대', '2026-12-02', 0.13, 86, '6632'],
+            [22, 30001297, '호프', '2026-07-15', 0.13, 85, '460.4만'],
+            [23, 30000418, '지드래곤 인 시네마 [위버맨쉬]', '2025-10-29', 0.13, 98, '2.4만'],
+            [24, 89727, '미치광이 피에로', '2025-06-04', 0.11, 85, '8109']
+        ].map(([rank, movieId, title, releaseDate, cgvReservationRate, cgvEggIndex, cgvAdmissions]) => ({
+            movieId, title, releaseDate,
+            posterPath: `https://cdn.cgv.co.kr/cgvpomsfilm/Movie/Thumbnail/Poster/${String(Math.floor(movieId / 1000)).padStart(6, '0')}/${movieId}/${movieId}_320.jpg`,
+            genreIds: [], availableOn: ['theater'], source: 'cgv', rank, cgvRank: rank, cgvChartRank: rank,
+            cgvReservationRate, cgvEggIndex, cgvAdmissions
+        }))
     };
     const FALLBACK_LOTTE_CHART = {
-        asOf: '2026-11-16',
+        asOf: '2026-12-06',
         movies: [
-            ['24708', '극장판 치이카와: 인어 섬의 비밀', '2026-09-30', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202609/24708_101_1.jpg', 9.67],
-            ['25030', '극장판 마법소녀 마도카 마기카 ＜발푸르기스의 회천＞', '2026-11-04', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25030_101_1.jpg', 6.61],
-            ['10893', '라라랜드', '2026-11-11', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/201612/10893_101_1.jpg', 3.32],
-            ['24754', '폴2: 데드포인트', '2026-11-11', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202609/24754_101_1.jpg', 2.52],
-            ['24998', '최종면접', '2026-11-04', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/24998_101_1.jpg', 1.99],
-            ['25018', '그대, 별처럼', '2026-10-28', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202610/25018_101_1.jpg', 1.51],
-            ['14449', '포드 V 페라리', '2026-11-09', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/201911/14449_101_1.jpg', 1.21],
-            ['24867', '하트 오브 비스트', '2026-10-28', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202610/24867_101_1.jpg', 1.09],
-            ['24744', '스크루지: 크리스마스 캐럴', '2026-11-11', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/24744_101_1.jpg', 0.94],
-            ['25189', '마리 앙투아네트', '2026-11-11', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25189_101_1.jpg', 0.57],
-            ['25010', '와일드 호스 나인', '2026-11-04', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25010_101_1.jpg', 0.57],
-            ['25022', '여전히 찬란하게', '2026-10-21', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202610/25022_101_1.jpg', 0.5],
-            ['24128', '오디세이', '2026-08-05', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202607/24128_101_1.jpg', 0.45],
-            ['24654', '타짜: 벨제붑의 노래', '2026-09-23', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202609/24654_101_1.jpg', 0.45],
-            ['14171', '알라딘', '2026-11-09', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/201905/14171_101_1.jpg', 0.35],
-            ['25095', '호루몽', '2026-11-11', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25095_101_1.jpg', 0.34],
-            ['25065', '프레셔', '2026-11-11', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25065_101_1.jpg', 0.3],
-            ['25138', '삼춘, 어디 감수광?', '2026-11-11', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25138_101_1.jpg', 0.18],
-            ['24623', '암살자(들)', '2026-09-23', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202609/24623_101_1.jpg', 0.15],
-            ['13319', '보헤미안 랩소디', '2026-11-09', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/201810/13319_101_1.jpg', 0.1]
+            ['25284', '극장판 짱구는 못말려: 기기괴괴! 나의 요괴 바캉스', '2026-12-03', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202612/25284_101_1.jpg', 3.4],
+            ['25121', '폭설', '2026-11-18', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25121_101_1.jpg', 2.97],
+            ['24708', '극장판 치이카와: 인어 섬의 비밀', '2026-09-30', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202609/24708_101_1.jpg', 2.15],
+            ['24920', '헥스: 마녀왕국', '2026-11-25', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/24920_101_1.jpg', 2.1],
+            ['25143', '완벽한 집', '2026-11-25', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25143_101_1.jpg', 0.98],
+            ['25030', '극장판 마법소녀 마도카 마기카 ＜발푸르기스의 회천＞', '2026-11-04', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25030_101_1.jpg', 0.93],
+            ['22042', '이터널 선샤인', '2026-11-25', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202412/22042_101_1.jpg', 0.78],
+            ['25174', '슬픈 열대', '2026-11-25', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25174_101_1.jpg', 0.57],
+            ['17864', '듄', '2026-12-02', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202110/17864_101_1.jpg', 0.51],
+            ['25230', '머지않아, 이별입니다', '2026-12-02', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202612/25230_101_1.jpg', 0.47],
+            ['25014', '헝거게임 50번째 추첨의 날', '2026-11-18', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25014_101_1.jpg', 0.44],
+            ['10893', '라라랜드', '2026-11-11', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/201612/10893_101_1.jpg', 0.28],
+            ['24754', '폴2: 데드포인트', '2026-11-11', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202609/24754_101_1.jpg', 0.23],
+            ['25198', '내일의 민재', '2026-12-02', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202612/25198_101_1.jpg', 0.15],
+            ['25272', '베헤모스!', '2026-12-02', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202612/25272_101_1.jpg', 0.13],
+            ['24128', '오디세이', '2026-08-05', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202607/24128_101_1.jpg', 0.13],
+            ['25179', '서울의 밤', '2026-12-03', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202612/25179_101_1.jpg', 0.07],
+            ['24999', '완벽한 초대', '2026-12-02', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202610/24999_101_1.jpg', 0.07],
+            ['12982', '너의 췌장을 먹고 싶어', '2026-11-18', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/201810/12982_101_1.jpg', 0.05],
+            ['25102', '레이오버 호텔', '2026-11-25', 'https://cf.lottecinema.co.kr/Media/MovieFile/MovieImg/202611/25102_101_1.jpg', 0.05]
         ].map(([movieCode, title, releaseDate, posterPath, reservationRate], index) => ({
             movieCode, title, releaseDate, posterPath, reservationRate, rank: index + 1, source: 'lotte'
         }))
@@ -234,30 +293,30 @@
     /* 메가박스 대체 목록 — file:// 실행이나 메가박스 API를 못 쓸 때 표시.
        로컬 서버(js/server.py)로 실행하면 /api/megabox-chart 에서 메가박스 실시간 예매율 순위로 바뀐다. */
     const FALLBACK_MEGABOX_CHART = {
-        asOf: '2026-11-23',
+        asOf: '2026-12-06',
         movies: [
-            ['폭설', '2026-11-18', 16.7, 'https://admin.moviechart.co.kr/assets/upload/poster/261104235918_1514.jpg'],
-            ['극장판 치이카와: 인어 섬의 비밀', '2026-09-30', 10.0],
-            ['폴2: 데드포인트', '2026-11-11', 2.7],
-            ['최종면접', '2026-11-04', 1.9],
-            ['극장판 마카앤로니: 기억탐험 대소동!', '2026-11-14', 1.4, 'https://admin.moviechart.co.kr/assets/upload/poster/261106001609_6514.jpg'],
-            ['명탐정 코난: 30호 살인 사건', '2026-11-05', 1.2],
-            ['아름다운 초저녁달', '2026-11-18', 1.0, 'https://admin.moviechart.co.kr/assets/upload/poster/261111001854_4711.jpg'],
-            ['극장판 마법소녀 마도카 마기카 ＜발푸르기스의 회천＞', '2026-11-04', 1.0],
-            ['암살자(들)', '2026-09-23', 0.8],
-            ['와일드 호스 나인', '2026-11-04', 0.7],
-            ['여전히 찬란하게', '2026-10-21', 0.6],
-            ['룩백', '2026-10-08', 0.6, 'https://admin.moviechart.co.kr/assets/upload/movie/260928021221_7056.jpg'],
-            ['모자 쓴 고양이', '2026-11-06', 0.6, 'https://admin.moviechart.co.kr/assets/upload/movie/261028001809_8845.jpg'],
-            ['하트 오브 비스트', '2026-10-28', 0.5],
-            ['스크루지: 크리스마스 캐럴', '2026-11-11', 0.4],
-            ['옆에서 숨만 쉬어도 좋아', '2026-11-18', 0.4, 'https://admin.moviechart.co.kr/assets/upload/movie/261029040514_4717.jpg'],
-            ['실낙원', '2026-10-21', 0.3, 'https://admin.moviechart.co.kr/assets/upload/movie/261008003210_2858.jpg'],
-            ['극장판 카드캡터 체리 : 봉인된 카드', '2026-11-11', 0.2, 'https://admin.moviechart.co.kr/assets/upload/poster/261106001346_4836.jpg'],
-            ['흐르는 여정', '2026-10-28', 0.2, 'https://admin.moviechart.co.kr/assets/upload/movie/261006052216_8039.jpg'],
-            ['타짜: 벨제붑의 노래', '2026-09-23', 0.1]
-        ].map(([title, releaseDate, reservationRate, posterPath = ''], index) => ({
-            movieCode: String(index + 1), title, releaseDate, posterPath, reservationRate, rank: index + 1, source: 'megabox', isFallback: true
+            ['26079600', '뉘른베르크', '2026-12-02', 2.7, 'https://img.megabox.co.kr/SharedImg/2026/11/20/g58SoQxtTkQoD1pUWCXwSFvyg8MugVgz.jpg'],
+            ['26078900', '극장판 짱구는 못말려: 기기괴괴! 나의 요괴 바캉스', '2026-12-03', 1.8, 'https://img.megabox.co.kr/SharedImg/2026/11/17/p59oOxvB6tMzSrOIF96Hgw322zpc5eAW.png'],
+            ['26059100', '헥스: 마녀왕국', '2026-11-25', 1.5, 'https://img.megabox.co.kr/SharedImg/2026/10/24/oYWx8Q3W7dU8LrxnvTcWlprciKJBjGBD.jpg'],
+            ['23095500', '듄: 파트2', '2024-02-28', 1.4, 'https://img.megabox.co.kr/SharedImg/2026/11/25/99s7bmqbIfL5X4Ch13UFOBR6ctHrdnT1.jpg'],
+            ['26070000', '폭설', '2026-11-18', 1.2, 'https://img.megabox.co.kr/SharedImg/2026/11/07/0FjtMLyFINwuDGeUcNyWpS45Km7xyE86.jpg'],
+            ['26073600', '서울의 밤', '2026-12-03', 0.9, 'https://img.megabox.co.kr/SharedImg/2026/10/28/7h93shc8C5iVUJyFFMYcFAmsqQ4uwpUP.jpg'],
+            ['26072500', '천년여우', '2026-12-02', 0.9, 'https://img.megabox.co.kr/SharedImg/2026/11/08/goKb8bpEfXfMMuokBlHevxosmQ6L7osd.jpg'],
+            ['26048500', '극장판 치이카와: 인어 섬의 비밀', '2026-09-30', 0.8, 'https://img.megabox.co.kr/SharedImg/2026/10/24/wPOxcQ2Ku6nkttzGi9YjR74lZB1Tqsz8.jpg'],
+            ['26080400', '머지않아, 이별입니다', '2026-12-02', 0.8, 'https://img.megabox.co.kr/SharedImg/2026/11/25/MmxBs6Kbre0uRdZILHxTLoNgyJ1GOAoK.jpg'],
+            ['26075600', '슬픈 열대', '2026-11-25', 0.7, 'https://img.megabox.co.kr/SharedImg/2026/11/07/uei9iMeAwgHfOkfNRoofOroqzRBMVYmY.jpg'],
+            ['21058500', '듄', '2026-12-02', 0.7, 'https://img.megabox.co.kr/SharedImg/2026/11/25/P5uTNj7ca6ZGYfbLpFTJNppsmFQbv5Fh.jpg'],
+            ['26063500', '헝거게임 50번째 추첨의 날', '2026-11-18', 0.6, 'https://img.megabox.co.kr/SharedImg/2026/11/17/VTgM4G2mHDgeLubOj5Jygn3l3QltSgrN.jpg'],
+            ['26045800', '룩백', '2026-10-08', 0.6, 'https://img.megabox.co.kr/SharedImg/2026/10/12/Bue19JIhonhAecm0fSpFw6Fgh6f5Pi39.jpg'],
+            ['26069700', '폴2: 데드포인트', '2026-11-11', 0.3, 'https://img.megabox.co.kr/SharedImg/2026/10/14/OU0Rc6LA06uy3mle470W7PDbDZflUnJ3.jpg'],
+            ['26071800', '고인아파트', '2026-11-25', 0.2, 'https://img.megabox.co.kr/SharedImg/2026/11/07/o99NV5syj5OacHtoI8TfvYl0zy47Eywq.jpg'],
+            ['20007800', '라라랜드', '2026-11-11', 0.2, 'https://img.megabox.co.kr/SharedImg/2026/11/16/PDGEKGWynFsvsXBDopq4I65C1gHS0ltC.jpg'],
+            ['26078300', '[2026 NT Live] 더 피프스 스텝', '2026-12-02', 0.2, 'https://img.megabox.co.kr/SharedImg/2026/11/11/t8C56YWGgyrNLTkICYwZYzNpjTWcFbFp.jpg'],
+            ['26079700', '미지와의 조우: 감독판', '2026-12-02', 0.1, 'https://img.megabox.co.kr/SharedImg/2026/12/02/4e6ybnMlR6hNLL0jm8mknGxdVNNNHnS5.jpg'],
+            ['26078000', '베헤모스!', '2026-12-02', 0.1, 'https://img.megabox.co.kr/SharedImg/2026/12/03/zR2Ifp1PVXhVsBXSDHOv6DUkZSuZgvWm.jpg'],
+            ['26076200', '영화 뱅드림! 아베 무지카 프리마 오로라', '2026-11-19', 0.1, 'https://img.megabox.co.kr/SharedImg/2026/11/16/kKx6eWFkiLz9BGh9TIEsCHdI4OTPNj6f.jpg']
+        ].map(([movieCode, title, releaseDate, reservationRate, posterPath], index) => ({
+            movieCode, title, releaseDate, posterPath, reservationRate, rank: index + 1, source: 'megabox', isFallback: true
         }))
     };
     const CHART_PROVIDERS = {
@@ -268,9 +327,28 @@
     /* 롯데시네마·메가박스 전용 영화의 상세 화면용 숫자 id (TMDB·CGV id와 겹치지 않는 구간) */
     const CHART_ID_BASE = { lotte: 800000000, megabox: 900000000 };
 
-    /* 지금 상영 중인 영화 줄거리 (영화관 순위 데이터에는 줄거리가 없는 경우가 많아 제목으로 채운다) */
+    /* CGV 차트 줄거리는 영화 제목을 기준으로 보완한다 */
     const CHART_SYNOPSES = {
-        "폭설": "정년퇴임을 하루 앞둔 역장 갑수는 마지막 열차를 보내고 오랫동안 지켜 온 설로역을 떠날 준비를 한다. 그런데 폭설로 후임자의 도착이 늦어지며 역은 고립되고, 다음 날 나타난 후임자는 어딘가 수상하다. 불안한 인수인계가 이어지던 중 정체를 알 수 없는 시신이 발견된다.",
+        "극장판 짱구는 못말려-기기괴괴! 나의 요괴 바캉스": "휴가를 떠난 짱구 가족은 수상한 초대장을 따라 깊은 산속의 여름방학 마을을 찾아간다. 그곳은 요괴 나라로 이어지는 곳이고, 요괴로 변해가는 부모님을 구하기 위해 짱구가 나선다.",
+        "폭설": "퇴직을 앞둔 역장 갑수는 폭설로 고립된 역에서 수상한 후임자와 인수인계를 시작한다. 곧 역 안에서 의문의 시신이 발견되며 두 사람은 불안한 사건에 휘말린다.",
+        "아기상어 크리스마스 스페셜-산타 선발 대회": "바닷속 산타 선발 대회에 아기상어와 친구들이 각자의 크리스마스 소원을 품고 참가한다. 여러 미션을 거쳐 예상치 못한 마지막 도전을 맞는다.",
+        "임영웅│아임 히어로 더 스타디움 2": "임영웅의 데뷔 10주년과 콘서트 누적 관객 100만 명을 기념하는 공연 실황 영화다. 스타디움을 채운 무대와 관객들의 열기를 스크린에 담았다.",
+        "듄-파트 2 특별판": "가문을 잃은 폴은 어머니 제시카와 함께 사막으로 피신해 반란군과 힘을 모은다. 황제와 귀족들은 반란을 막기 위해 암살자를 보내고, 폴은 운명을 건 싸움에 나선다.",
+        "헥스-마녀왕국": "마법 제어 팔찌가 풀린 소녀 빌리는 잠들어 있던 힘을 깨닫고 마녀들의 세계 헥스로 향한다. 그곳에서 자신의 정체와 엄마의 비밀을 알게 된 뒤 모녀를 위협하는 세력에 맞선다.",
+        "극장판 치이카와-인어 섬의 비밀": "치이카와와 친구들은 큰 보상을 내건 초대장을 받고 특별한 섬의 행사에 참가한다. 해달은 초대장의 수상한 점을 알아차리고, 친구들은 섬에 숨겨진 비밀을 마주한다.",
+        "러브 와이파이 궁": "연애 경험이 없는 웹툰 작가 태풍은 신비한 나전농을 통해 조선의 궁녀 소향과 스마트폰으로 연결된다. 태풍의 연애 코칭으로 소향이 왕에게 다가가면서 화면 너머의 태풍까지 얽힌 삼각 로맨스가 시작된다.",
+        "마더 민-붉은 마녀": "외모와 관계 문제로 절망한 조이는 소원을 들어준다는 마더 민과 거래해 새로운 모습으로 다시 태어난다. 조이를 스타로 만들려던 매니저 히에우도 거래에 나서지만, 두 사람은 소원의 대가와 마주한다.",
+        "슬픈 열대": "버려진 아이들을 킬러로 키운 조직의 우두머리가 살해되자, 형제처럼 자란 조직원들 사이에 의심과 균열이 번진다. 동업자들도 권력을 노리며 빈자리를 차지하려 한다.",
+        "극장판 진격의 거인-자유의 날개": "거인화한 엘런이 무너진 문을 막아낸 뒤 사람들은 그를 위험한 존재로 볼지 희망으로 여길지 갈라선다. 헌병단과 조사병단도 엘런을 자기 편으로 데려가려 한다.",
+        "헝거게임 50번째 추첨의 날": "캐피톨을 조롱해 최하점을 받은 헤이미치는 48명이 참가하는 헝거게임에 던져진다. 그는 다른 참가자와 싸우는 대신 게임의 규칙과 시스템을 무너뜨릴 계획을 세운다.",
+        "블루 자이언트": "세계 최고의 재즈 연주자를 꿈꾸는 다이는 도쿄에서 피아니스트 유키노리와 초보 드러머 슌지를 만나 밴드 JASS를 만든다. 세 사람은 최고의 재즈 클럽 무대에 서기 위해 전력을 다한다.",
+        "머지않아, 이별입니다": "영혼을 볼 수 있는 취업준비생 미소라는 장례식장에서 한 영혼의 부탁을 받고 장례 플래너 레이지와 만난다. 두 사람은 떠나는 이와 남겨진 이들의 마음을 이어주는 특별한 이별을 준비한다.",
+        "폴2-데드포인트": "출입이 금지된 해발 3,300미터의 산 콴은 숨쉬기조차 힘들고 작은 실수도 죽음으로 이어지는 곳이다. 이 위험한 산에서 한계에 몰린 생존자들의 사투가 펼쳐진다.",
+        "인사이드 르윈": "1961년 뉴욕의 무명 포크 음악가 르윈 데이비스는 음반도 생활도 뜻대로 풀리지 않아 친구들의 소파를 전전한다. 고양이와 뜻밖의 여정을 함께하며 음악을 포기할지 계속할지 고민하고 시카고로 향한다.",
+        "완벽한 초대": "대화가 끊긴 부부 앤젤라와 조는 윗집 커플의 수상한 소리를 계기로 그들을 저녁 식사에 초대한다. 선을 넘나드는 대화 속에서 두 부부의 관계와 감춰둔 불만이 흔들린다.",
+        "호프": "산불로 지원 인력과 통신이 끊긴 호포 출장소의 범석과 성애는 노인들만 남은 마을을 지키려 한다. 산으로 향한 청년들은 오히려 사냥감이 되고, 서로 다른 입장과 무지가 더 큰 비극으로 번진다.",
+        "지드래곤 인 시네마 [위버맨쉬]": "8년 만에 열린 지드래곤의 월드투어를 담은 공연 영화다. 대표곡 무대와 특별 게스트, 스타디움을 가득 채운 현장의 열기를 스크린으로 전한다.",
+        "미치광이 피에로": "공허한 일상에 지친 페르디낭은 미스터리한 마리안과 함께 도시를 떠난다. 두 사람은 파리에서 지중해까지 자유를 찾아 방랑하는 여정을 시작한다.",
         "극장판 마카앤로니: 기억탐험 대소동!": "늘 티격태격하지만 둘도 없는 단짝 마카와 로니. 사소한 오해로 크게 다툰 로니는 발명품으로 마카에 대한 기억을 지워 버리려다, 오히려 마카와 함께한 기억 속으로 빨려 들어간다. 뒤엉킨 기억 속에서 두 친구는 서로의 진심을 확인하고 무사히 돌아올 수 있을까.",
         "아름다운 초저녁달": "학교에서 여학생들의 '왕자님'으로 불리는 요이 앞에, 또 한 명의 '왕자님' 코하쿠가 나타난다. 코하쿠는 거침없이 다가와 시험 삼아 사귀어 보자며 계약 연애를 제안하고, 사랑을 모르는 소년과 사랑과는 거리가 멀다고 여겨 온 소녀의 설레는 연애가 시작된다.",
         "룩백": "학교 신문에 네 컷 만화를 그리며 자신감이 넘치는 후지노와, 그녀를 동경하지만 방 밖으로 나서지 못하는 쿄모토. 만화가 전부였던 시절, 두 소녀가 함께 보낸 사계절과 \"왜 만화를 그리는가\"라는 질문을 담은 고레에다 히로카즈 감독의 실사 영화.",
@@ -280,7 +358,7 @@
         "극장판 카드캡터 체리 : 봉인된 카드": "6학년이 된 체리와 친구들은 마을 축제 연극 준비로 바쁘다. 홍콩으로 돌아갔던 샤오랑과 다시 만난 체리는 아직 전하지 못한 마음을 고백하려 하지만, 그 순간 이미 봉인했어야 할 크로우 카드의 기운이 나타나 새로운 사건이 시작된다.",
         "흐르는 여정": "남편을 떠나보낸 춘희는 남편이 남긴 피아노와 자동차를 가지고 아파트로 이사한다. 조용하던 일상은 독일에서 온 지휘자 민준, 피아니스트를 꿈꾸는 소년 성찬을 만나며 조금씩 달라지고, 봄에서 가을로 계절이 흐르는 동안 그녀가 오래 계획해 온 여행도 다가온다.",
         "극장판 마법소녀 마도카 마기카 ＜발푸르기스의 회천＞": "마도카를 붙잡기 위해 스스로 악마가 되어 세계를 다시 만든 호무라. 소원을 이뤄 준다는 소문과 소울 젬 없는 소녀의 마수 사냥이 이어지던 미타키하라에 발푸르기스의 밤과 원환의 이치를 찾는 마법소녀들이 나타나고, 마법소녀들의 운명이 다시 움직이기 시작한다. 신보 아키유키 감독의 극장판.",
-        "폴2: 데드포인트": "해발 3,300m, 수십 년간 출입이 금지된 가장 위험한 산 '콴'. 숨쉬기조차 힘들고 한 번의 실수가 곧 죽음으로 이어지는 그곳에서 벌어지는 극한의 생존 스릴러. 〈폴: 600미터〉 제작진의 후속작.",
+        "폴2: 데드포인트": "해발 3,300미터의 출입 금지 산 콴에서 숨쉬기조차 힘든 극한의 생존 사투가 벌어진다.",
         "그대, 별처럼": "세토 내해의 아름다운 섬. 섬으로 전학 온 카이와 섬에서 자란 아키미는 각자 힘든 가정환경 속에서 서로에게 유일한 버팀목이 되어 사랑에 빠진다. 꿈을 위해 도쿄로 떠난 카이와 가족을 위해 섬에 남은 아키미, 15년에 걸친 두 사람의 사랑과 선택을 그린다.",
         "포드 V 페라리": "1960년대, 르망 24시 레이스에서 페라리를 꺾으려는 포드는 카레이서 출신 자동차 디자이너 캐롤 셸비에게 도움을 청한다. 셸비는 거침없는 레이서 켄 마일스와 함께 회사의 간섭에 맞서며 전설의 레이싱카를 만들어 내고, 마침내 르망에 도전한다. 실화를 바탕으로 한 영화.",
         "스크루지: 크리스마스 캐럴": "크리스마스를 성가신 날로만 여기는 괴팍한 구두쇠 스크루지. 크리스마스이브에 죽은 동업자의 유령에게 끔찍한 운명을 경고받은 그는 과거, 현재, 미래의 유령을 차례로 만나며 자신의 삶을 돌아보는 기묘한 여정에 나선다. 조니 뎁이 스크루지를 연기한다.",
@@ -293,11 +371,11 @@
         "삼춘, 어디 감수광?": "몸이 불편한 제주어 가수 정원은 관객 없는 제주 오일장 무대에서 묵묵히 버스킹을 이어 간다. 그의 노래를 카메라에 담는 영화감독 윤호, 당찬 무명 배우 미정과 함께 예술을 하는 이유에 대한 답을 찾아 서울로 떠나는 유쾌한 힐링 버스킹 여정.",
         "보헤미안 랩소디": "공항에서 수하물 노동자로 일하던 파록 버사라는 밴드에 합류해 프레디 머큐리라는 이름으로 무대에 선다. 퀸은 틀을 깨는 음악으로 세계적인 밴드가 되지만 프레디는 점점 고립되고, 마침내 라이브 에이드 무대에서 전설적인 공연을 펼친다. 퀸과 프레디 머큐리의 이야기를 그린 음악 영화.",
         "라라랜드": "재즈 피아니스트 세바스찬과 배우 지망생 미아는 꿈을 좇는 도시 로스앤젤레스에서 우연히 만나 사랑에 빠진다. 서로의 꿈을 응원하며 계절을 함께 보내지만, 성공에 가까워질수록 두 사람은 사랑과 꿈 사이에서 선택의 갈림길에 선다.",
-        "헝거게임 50번째 추첨의 날": "캐피톨을 조롱해 역대 최하점을 받은 가난한 소년 헤이미치. 모두가 그가 가장 먼저 죽으리라 예상하지만, 48명이 맹독의 숲에 던져진 50번째 헝거게임에서 그는 다른 참가자가 아닌 게임의 시스템 자체를 무너뜨릴 계획을 세운다.",
+        "헝거게임 50번째 추첨의 날": "최하점을 받은 헤이미치는 48명이 참가하는 헝거게임에서 경쟁자 대신 게임 시스템을 무너뜨릴 계획을 세운다.",
         "와일드 호스 나인": "1973년, 수십 년간 함께 비밀 작전을 수행해 온 CIA 베테랑 요원 크리스와 리가 이스터섬으로 향한다. 은퇴를 앞두고 회고록을 준비하는 크리스를 감시하라는 명령을 받은 리. 칠레 대학생들과 얽히며 두 사람의 마지막 임무는 뜻밖의 방향으로 흘러간다. 마틴 맥도나 감독 작품.",
         "하트 오브 비스트": "비행기 사고로 알래스카 오지에 고립된 전직 특수부대원 제임스. 곁에 남은 것은 함께 은퇴한 군견 오딘뿐이다. 끊임없이 목숨을 위협하는 자연 속에서 서로만을 의지한 채 살아남기 위해 싸우는 생존 드라마.",
         "암살자(들)": "1974년 8월 15일, 대한민국을 충격에 빠뜨린 영부인 저격 사건. 그날의 의혹과 배후를 끝까지 추적하는 이야기를 허진호 감독이 그린다.",
-        "헥스: 마녀왕국": "마법을 막는 팔찌가 우연히 풀리면서 숨겨진 힘에 눈뜬 소녀 빌리는 마녀들의 세계 헥스로 들어선다. 무엇이든 될 수 있는 헥스에 빠져들던 빌리는 자신을 둘러싼 예언과 엄마의 비밀을 알게 되고, 위기에 빠진 헥스와 엄마를 구하기 위해 나선다.",
+        "헥스: 마녀왕국": "마법 제어 팔찌가 풀리며 힘을 깨달은 빌리는 마녀들의 세계 헥스로 향한다. 예언과 엄마의 비밀을 알게 된 빌리는 모녀를 위협하는 세력에 맞선다.",
         "너의 췌장을 먹고 싶어": "병원에서 우연히 주운 문고본 『공병문고』. 그것은 반 친구 사쿠라가 췌장 병으로 남은 시간이 얼마 없다는 사실을 적어 둔 일기였다. 비밀을 알게 된 소년과 하루하루를 밝게 살아가는 사쿠라가 함께 보내는 특별한 시간을 그린 애니메이션."
     };
 
@@ -323,6 +401,9 @@
     });
     const local = store(window.localStorage);
     const session = store(window.sessionStorage);
+    window.addEventListener('pageshow', () => {
+        if (page === 'home' || page === 'search') session.del(SESSION.movieOrigin);
+    });
 
     let toastTimer;
     function toast(msg) {
@@ -416,21 +497,36 @@
         tickets: [], favorites: [], user: null
     };
     const movieById = (id) => data.movies.find((m) => m.movieId === id) ||
+        data.cgvMovies.find((m) => m.movieId === id) ||
         data.lotteMovies.find((m) => m.movieId === id) ||
         data.megaboxMovies.find((m) => m.movieId === id);
     const normalizeTitle = (title) => String(title || '').toLocaleLowerCase('ko-KR').replace(/[\s:：·☆★\-<>＜＞〈〉()!！]/g, '');
     const SYNOPSIS_BY_TITLE = new Map(Object.entries(CHART_SYNOPSES).map(([title, text]) => [normalizeTitle(title), text]));
     const synopsisFor = (title) => SYNOPSIS_BY_TITLE.get(normalizeTitle(title)) || '';
-    /* 줄거리가 비어 있는 영화를 채운다 (앱 데이터 → 같은 제목의 다른 영화 → 줄거리 모음 순) */
+    /* 줄거리가 비어 있는 영화를 같은 제목의 앱 데이터나 줄거리 모음으로 채운다 */
     function fillMissingOverviews(list) {
+        const sources = [...data.movies, ...data.cgvMovies, ...data.lotteMovies, ...data.megaboxMovies];
+        const titleKeys = (movie) => [movie.title, movie.originalTitle].map(normalizeTitle).filter(Boolean);
         list.forEach((movie) => {
-            if ((movie.overview || '').trim()) return;
-            movie.overview = synopsisFor(movie.title) || '';
+            const overview = String(movie.overview || '').trim();
+            if (overview) {
+                movie.overview = overview;
+                return;
+            }
+            const keys = titleKeys(movie);
+            const matchingMovie = sources.find((candidate) =>
+                candidate !== movie &&
+                titleKeys(candidate).some((key) => keys.includes(key)) &&
+                String(candidate.overview || '').trim()
+            );
+            movie.overview = String(matchingMovie?.overview || '').trim() || synopsisFor(movie.title);
         });
     }
     const chartMovies = (provider) => (provider === 'lotte' ? data.lotteMovies : provider === 'megabox' ? data.megaboxMovies : data.cgvMovies) || [];
     const chartMovieHref = (movie, provider) => `${url('movie')}?movieId=${encodeURIComponent(movie.movieId)}&chart=${provider}`;
-    const genreName = (id) => (data.genres.find((g) => g.id === id) || {}).name || '';
+    const genreName = (id) => id === 10770
+        ? '드라마'
+        : (data.genres.find((g) => g.id === id) || {}).name || '';
     const myTickets = () => (data.user ? data.tickets.filter((t) => t.userId === data.user.userId) : []);
 
     /* =====================================================
@@ -677,16 +773,13 @@
        - 서버가 꺼져 있으면 앱에 들어 있는 대체 순위를 보여 준다.
        화면에 들어올 때마다(뒤로 가기로 돌아오거나 탭을 다시 볼 때 포함) 새로 요청하고, 홈에서는 1분마다 다시 확인한다. */
     const CGV_CHART_REFRESH_MS = 60 * 1000;
-    /* 실시간 순위는 영화관 사이트와 똑같이 보이도록 받은 순서·목록을 그대로 쓰고,
-       앱에 들어 있는 대체 순위만 개봉한 영화로 거르고 예매율 순으로 정렬한다 */
+    /* 모든 차트에서 개봉한 영화만 남기고, 실시간 순위는 영화관 사이트의 순서를 유지한다 */
     const validReleaseDate = (value) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
         const d = new Date(`${value}T00:00:00`);
         return !Number.isNaN(d.getTime()) && ymd(d) === value;
     };
-    const keepChartMovie = (chart, movie) => (chart.isLive === true
-        ? !movie.releaseDate || validReleaseDate(movie.releaseDate)
-        : validReleaseDate(movie.releaseDate) && movie.releaseDate <= ymd(today));
+    const keepChartMovie = (movie) => validReleaseDate(movie.releaseDate) && movie.releaseDate <= ymd(today);
     const siteRank = (movie) => Number(movie.cgvChartRank || movie.rank) || Infinity;
     const CHART_API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:8000/' : ROOT;
     const CHART_FETCH_TIMEOUT_MS = 8000;
@@ -750,7 +843,7 @@
         data.cgvChartUpdatedAt = chart.updatedAt || null;
         data.cgvChartIsLive = chart.isLive === true;
         const releasedMovies = chart.movies
-            .filter((movie) => keepChartMovie(chart, movie))
+            .filter(keepChartMovie)
             .sort((a, b) => chart.isLive === true
                 ? siteRank(a) - siteRank(b)
                 : (Number(b.cgvReservationRate) || 0) - (Number(a.cgvReservationRate) || 0) ||
@@ -760,11 +853,11 @@
         data.cgvMovies = releasedMovies.map((chartMovie, index) => {
             const movieId = Number(chartMovie.movieId);
             const existing = data.movies.find((movie) => movie.movieId === movieId);
-            const genreIds = Array.isArray(chartMovie.genreIds)
+            const genreIds = CGV_GENRE_IDS_BY_MOVIE_ID[movieId] || (Array.isArray(chartMovie.genreIds)
                 ? chartMovie.genreIds
                 : String(chartMovie.genres || '').split(',').map((name) =>
                     data.genres.find((genre) => genre.name === name.trim())?.id
-                ).filter((id) => id !== undefined);
+                ).filter((id) => id !== undefined));
             const movie = {
                 ...existing,
                 ...chartMovie,
@@ -773,7 +866,9 @@
                 posterPath: chartMovie.posterPath || existing?.posterPath || '',
                 releaseDate: chartMovie.releaseDate || existing?.releaseDate || '',
                 genreIds,
-                overview: chartMovie.overview || existing?.overview || synopsisFor(chartMovie.title || existing?.title),
+                overview: String(chartMovie.overview || '').trim() ||
+                    String(existing?.overview || '').trim() ||
+                    synopsisFor(chartMovie.title || existing?.title),
                 availableOn: ['theater'],
                 source: 'cgv',
                 rank: index + 1,
@@ -799,7 +894,7 @@
         data.lotteChartUpdatedAt = chart.updatedAt || null;
         data.lotteChartIsLive = chart.isLive === true;
         data.lotteMovies = chart.movies
-            .filter((movie) => /^\d+$/.test(String(movie.movieCode || '')) && keepChartMovie(chart, movie))
+            .filter((movie) => /^\d+$/.test(String(movie.movieCode || '')) && keepChartMovie(movie))
             .sort((a, b) => chart.isLive === true
                 ? siteRank(a) - siteRank(b)
                 : (Number(b.reservationRate) || 0) - (Number(a.reservationRate) || 0) ||
@@ -815,7 +910,7 @@
         data.megaboxChartUpdatedAt = chart.updatedAt || null;
         data.megaboxChartIsLive = chart.isLive === true;
         data.megaboxMovies = chart.movies
-            .filter((movie) => /^\d+$/.test(String(movie.movieCode || '')) && keepChartMovie(chart, movie))
+            .filter((movie) => /^\d+$/.test(String(movie.movieCode || '')) && keepChartMovie(movie))
             .sort((a, b) => chart.isLive === true
                 ? siteRank(a) - siteRank(b)
                 : (Number(b.reservationRate) || 0) - (Number(a.reservationRate) || 0) ||
@@ -837,7 +932,9 @@
             }
             movie.movieId = existing ? existing.movieId : CHART_ID_BASE[provider] + Number(movie.movieCode);
             movie.genreIds = existing?.genreIds || movie.genreIds || [];
-            movie.overview = movie.overview || existing?.overview || synopsisFor(movie.title);
+            movie.overview = String(movie.overview || '').trim() ||
+                String(existing?.overview || '').trim() ||
+                synopsisFor(movie.title);
             movie.availableOn = ['theater'];
         });
     }
@@ -1169,25 +1266,27 @@
         const ratingOf = (movie) => movie === highestRatedCgvMovie || movie.movieId === 30001323
             ? topRating
             : Math.min(topRating, Math.round(Number(movie.voteAverage) / 2 * 10) / 10);
-        const evergreenNetflixMovies = data.movies
+        const ratedOttMovies = data.movies
             .filter((movie) =>
                 movie.source !== 'cgv' &&
                 movie.availableOn?.includes('ott') &&
-                movie.releaseDate &&
-                Number(movie.releaseDate.slice(0, 4)) <= 2020 &&
-                Number(movie.voteAverage) > 0
+                Number(movie.voteAverage) > 0 &&
+                (
+                    (movie.netflixRank && Number(movie.voteCount) > 0) ||
+                    (movie.releaseDate && Number(movie.releaseDate.slice(0, 4)) <= 2020)
+                )
             )
-            .sort((a, b) =>
-                (Number(b.voteCount) || Number(b.popularity) || 0) -
-                (Number(a.voteCount) || Number(a.popularity) || 0)
-            )
-            .slice(0, 9)
             .sort((a, b) => ratingOf(b) - ratingOf(a) || (Number(b.voteCount) || 0) - (Number(a.voteCount) || 0));
-        const reviews = [highestRatedCgvMovie, ...evergreenNetflixMovies].filter(Boolean).slice(0, 10);
+        const reviews = [highestRatedCgvMovie, ...ratedOttMovies.slice(0, 9)].filter(Boolean).slice(0, 10);
         $('#communityReviews').innerHTML = reviews.map((movie, index) => {
             const rating = ratingOf(movie);
             const genres = (movie.genreIds || []).map(genreName).filter(Boolean).slice(0, 2);
             const isCgvPick = movie === highestRatedCgvMovie;
+            const subtitle = isCgvPick
+                ? `${movie.releaseDate ? movie.releaseDate.slice(0, 4) + ' · ' : ''}CGV 상영작`
+                : movie.netflixRank
+                    ? `넷플릭스 TOP 10 #${movie.netflixRank}`
+                    : `${movie.releaseDate ? movie.releaseDate.slice(0, 4) + ' · ' : ''}OTT 스테디셀러`;
             return `
                 <li class="community-review">
                     <a class="community-review__link" href="${url('movie')}?movieId=${movie.movieId}">
@@ -1196,7 +1295,7 @@
                             ${posterHtml(movie.title, movie.posterPath, 'poster--xs community-review__poster', '', '', movie.source)}
                             <div class="community-review__movie">
                                 <div class="community-review__title"><strong>${esc(movie.title)}</strong>${heartButton(movie, '', 'heart-btn--mini')}</div>
-                                <span>${isCgvPick ? `${movie.releaseDate ? movie.releaseDate.slice(0, 4) + ' · ' : ''}CGV 상영작` : `${movie.releaseDate.slice(0, 4)} · OTT 스테디셀러`}</span>
+                                <span>${subtitle}</span>
                                 ${genres.length ? `<span class="community-review__genres">${genres.map((g) => `<em>${esc(g)}</em>`).join('')}</span>` : ''}
                             </div>
                             <div class="community-review__score" aria-label="관객 평점 5점 만점에 ${rating.toFixed(1)}점">
@@ -1213,6 +1312,11 @@
     function initHome() {
         renderCommunityReviews();
         renderCinemaChart();
+        const rememberHomeOrigin = (event) => {
+            if (event.target.closest('a[href*="movie.html"]')) session.set(SESSION.movieOrigin, 'home');
+        };
+        $('#cinemaMovieChart').addEventListener('click', rememberHomeOrigin);
+        $('#communityReviews').addEventListener('click', rememberHomeOrigin);
         const cgvCarousel = $('#cinemaMovieChart');
         const chartSelectors = $$('.cinema-chart-selector');
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1453,6 +1557,11 @@
                         const rankDifference = a.theaterRank - b.theaterRank;
                         if (rankDifference) return rankDifference;
                     }
+                    if (s.viewType === 'ott' && (a.netflixRank || b.netflixRank)) {
+                        if (!a.netflixRank) return 1;
+                        if (!b.netflixRank) return -1;
+                        return a.netflixRank - b.netflixRank;
+                    }
                     return b.popularity - a.popularity;
                 },
                 latest: (a, b) => b.releaseDate.localeCompare(a.releaseDate)
@@ -1460,11 +1569,37 @@
             return list.sort(sorters[s.sort]);
         };
 
+        const searchMovieMeta = (movie) => {
+            const voteAverage = Number(movie.voteAverage);
+            const hasAudienceRating = voteAverage > 0 && (Number(movie.voteCount) > 0 || !movie.ottProvider);
+            const releaseYear = movie.releaseYear || movie.releaseDate?.slice(0, 4) || '연도 미정';
+            const genres = (movie.genreIds || []).map(genreName).filter(Boolean);
+            const genre = genres.length ? genres.join(', ') : '장르 미등록';
+            const cgvEggIndex = Number(movie.cgvEggIndex);
+            const cgvRank = Number(movie.cgvRank || movie.rank) || 1;
+            const rank = Number(movie.theaterRank || movie.rank);
+            const fallbackRating = rank > 0
+                ? Math.max(3.5, 4.8 - Math.min(Math.max(1, rank) - 1, 26) * 0.05)
+                : 4.0;
+            const rating = movie.source === 'cgv'
+                ? `★ ${(cgvEggIndex > 0 ? Math.round(cgvEggIndex / 2) / 10 : Math.max(3.5, 5 - (cgvRank - 1) * 0.05)).toFixed(1)} / 5.0`
+                : movie.netflixRank
+                    ? `★ ${netflixTop10Rating(movie.netflixRank).toFixed(1)} / 5.0`
+                    : hasAudienceRating
+                        ? `★ ${(voteAverage / 2).toFixed(1)} / 5.0`
+                        : `★ ${fallbackRating.toFixed(1)} / 5.0`;
+            return [
+                releaseYear,
+                genre,
+                rating
+            ].filter(Boolean).map(esc).join(' · ');
+        };
+
         function renderChips() {
             $('#viewTypeChips').innerHTML = [{ id: 'all', label: '전체' }, ...VIEW_TYPES]
                 .map((v) => `<button type="button" class="chip ${s.viewType === v.id ? 'is-on' : ''}" data-viewtype="${v.id}">${v.icon ? `<i class="fa-solid ${v.icon}" aria-hidden="true"></i>` : ''}${v.label}</button>`).join('');
             $('#genreChips').innerHTML = [{ id: 0, name: '전체' }, ...data.genres.filter((genre) => genre.id !== 18)]
-                .map((g) => `<button type="button" class="chip ${s.genreId === g.id ? 'is-on' : ''}" data-genre="${g.id}">${esc(g.name)}</button>`).join('');
+                .map((g) => `<button type="button" class="chip ${s.genreId === g.id ? 'is-on' : ''}" data-genre="${g.id}">${esc(genreName(g.id) || g.name)}</button>`).join('');
             $('#genreChips').hidden = !genreExpanded;
             const genreToggle = $('#genreToggle');
             genreToggle.setAttribute('aria-expanded', String(genreExpanded));
@@ -1480,7 +1615,6 @@
             $('#movieGrid').hidden = empty;
             $('#resultCount').textContent = empty ? '검색 결과 · 0편' : `${s.query || s.genreId || s.viewType !== 'all' ? '검색 결과' : '인기 영화'} ${list.length}편`;
             $('#loadMoreMovies').hidden = !apiHasMore;
-            const isTheaterList = s.viewType === 'theater';
             $('#movieGrid').innerHTML = list.map((m) => {
                 const href = m.chartProvider && m.chartProvider !== 'cgv'
                     ? chartMovieHref(m, m.chartProvider)
@@ -1490,9 +1624,7 @@
                 <a class="card" href="${href}">
                     ${posterHtml(m.title, m.posterPath, '', '', '', m.source)}
                     <p class="card__t">${esc(m.title)}</p>
-                    <p class="card__m">${isTheaterList && m.providers
-                        ? `${m.providers.map((provider) => ({ cgv: 'CGV', lotte: '롯데', megabox: '메가' })[provider]).join('·')} · 예매율 ${m.theaterReservationRate.toFixed(1)}%`
-                        : `${m.releaseDate?.slice(0, 4) || (m.source === 'cgv' ? 'CGV 상영 중' : '')}${m.genreIds[0] && genreName(m.genreIds[0]) ? ' · ' + esc(genreName(m.genreIds[0])) : ''}${m.voteAverage ? ` · ★ ${m.voteAverage.toFixed(1)}` : ''}`}</p>
+                    <p class="card__m">${searchMovieMeta(m)}</p>
                 </a>
                 <div class="card-wrap__poster">${heartButton(m, m.chartProvider && m.chartProvider !== 'cgv' ? m.chartProvider : '', 'heart-btn--card')}</div>
                 </div>`;
@@ -1517,6 +1649,9 @@
         });
         $('#queryInput').addEventListener('input', (e) => { s.query = e.target.value; persist(); renderResults(); });
         $('#queryClear').addEventListener('click', () => { s.query = ''; $('#queryInput').value = ''; persist(); renderResults(); $('#queryInput').focus(); });
+        $('#movieGrid').addEventListener('click', (event) => {
+            if (event.target.closest('a[href*="movie.html"]')) session.set(SESSION.movieOrigin, 'search');
+        });
         $('#sortSelect').addEventListener('change', (e) => { s.sort = e.target.value; persist(); renderResults(); });
         $('#viewTypeChips').addEventListener('click', (e) => {
             const b = e.target.closest('[data-viewtype]'); if (!b) return;
@@ -1913,6 +2048,13 @@
             $('#calGrid').innerHTML = cells.join('');
             const sel = byDate[selected] || [];
             $('#calSelTitle').textContent = `관람 ${sel.length}건`;
+            $('#calDayPosters').innerHTML = sel.length
+                ? `<div class="cal-day-posters__grid">${sel.map((ticket) => `
+                    <a class="cal-day-poster" href="${url('detail')}?id=${encodeURIComponent(ticket.ticketId)}" aria-label="${esc(ticket.movieTitle)} 티켓 상세 보기">
+                        ${posterHtml(ticket.movieTitle, ticket.posterUrl)}
+                        <span>${esc(ticket.movieTitle)}</span>
+                    </a>`).join('')}</div>`
+                : '<p class="cal-day-posters__empty">선택한 날에 본 영화가 없어요.</p>';
             session.set('ticketbook.ym', yearMonth);
             session.set('ticketbook.sel', selected);
         }
@@ -1994,6 +2136,31 @@
     const withTimeout = (promise, ms, fallback) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(fallback), ms))]);
 
     async function initMovieDetail() {
+        const movieOrigin = session.get(SESSION.movieOrigin, null);
+        const previous = document.referrer ? new URL(document.referrer) : null;
+        const isPreviousPage = (name) => {
+            const target = new URL(url(name), location.href);
+            return previous?.origin === target.origin && previous.pathname === target.pathname;
+        };
+        const cameFromHome = movieOrigin === 'home' || isPreviousPage('home');
+        const cameFromSearch = movieOrigin === 'search' || isPreviousPage('search');
+        const activeTab = cameFromHome ? 'home' : 'search';
+        $$('#movieTabbar [data-page-tab]').forEach((tab) => {
+            const isActive = tab.dataset.pageTab === activeTab;
+            tab.classList.toggle('is-on', isActive);
+            if (isActive) tab.setAttribute('aria-current', 'page');
+            else tab.removeAttribute('aria-current');
+        });
+        const backButton = $('#movieBack');
+        if (backButton) {
+            backButton.onclick = (event) => {
+                if (cameFromHome || cameFromSearch) {
+                    event.preventDefault();
+                    session.del(SESSION.movieOrigin);
+                    history.back();
+                }
+            };
+        }
         // 실시간 순위가 새로 오면 순위·예매율을 다시 그린다
         data.onChartsUpdated = () => { void initMovieDetail(); };
         const movieId = Number(params.get('movieId'));
@@ -2011,16 +2178,21 @@
 
         const genres = (movie.genreIds || []).map((id) => genreName(id)).filter(Boolean);
         const movieMeta = [
-            movie.releaseDate ? movie.releaseDate.slice(0, 4) : '',
+            !movie.netflixRank && movie.releaseDate ? movie.releaseDate.slice(0, 4) : '',
             genres.join(' · '),
             movie.runtime ? `${movie.runtime}분` : ''
         ].filter(Boolean).join(' · ');
+        const overview = [
+            movie.overview,
+            chartEntry?.overview,
+            synopsisFor(movie.title)
+        ].map((text) => String(text || '').trim()).find(Boolean) || '줄거리 정보를 아직 확인할 수 없습니다.';
         $('#movieDetail').innerHTML = `
             <section class="movie-detail">
                 <div class="movie-detail__head">
                     ${posterHtml(movie.title, movie.posterPath || chartEntry?.posterPath, 'poster--movie', '', '', chartEntry ? chartKey : movie.source)}
                     <div class="movie-detail__intro">
-                        ${chartEntry ? `<p class="movie-detail__rank">${CHART_PROVIDERS[chartKey].name} 예매율 순위 ${chartEntry.rank}위</p>` : movie.cgvRank ? `<p class="movie-detail__rank">예매율 순위 ${movie.cgvRank}위</p>` : movie.rank ? `<p class="movie-detail__rank">인기 순위 ${movie.rank}위</p>` : ''}
+                        ${chartEntry ? `<p class="movie-detail__rank">${CHART_PROVIDERS[chartKey].name} 예매율 순위 ${chartEntry.rank}위</p>` : movie.netflixRank ? `<p class="movie-detail__rank">넷플릭스 TOP 10 #${movie.netflixRank}</p>` : movie.cgvRank ? `<p class="movie-detail__rank">CGV 예매율 순위 ${movie.cgvRank}위</p>` : movie.rank ? `<p class="movie-detail__rank">인기 순위 ${movie.rank}위</p>` : ''}
                         <div class="movie-detail__titlerow">
                             <h2 class="movie-detail__title">${esc(movie.title)}</h2>
                             ${heartButton({ movieId: movie.movieId, title: movie.title, posterPath: movie.posterPath || chartEntry?.posterPath }, chartEntry ? chartKey : '', 'heart-btn--detail')}
@@ -2031,16 +2203,21 @@
                             ? `<p class="movie-detail__rating">예매율 ${Number(chartEntry.reservationRate).toFixed(1)}%</p>`
                             : movie.source === 'cgv'
                             ? `<p class="movie-detail__rating">예매율 ${Number(movie.cgvReservationRate).toFixed(1)}%</p>`
-                            : `<p class="movie-detail__rating"><i class="fa-solid fa-star" aria-hidden="true"></i> ${(Number(movie.voteAverage) / 2).toFixed(1)} / 5.0${Number(movie.voteCount) > 0 ? ` <span>(${Number(movie.voteCount).toLocaleString()}명)</span>` : ''}</p>`}
+                            : movie.netflixRank
+                                ? `<p class="movie-detail__rating"><i class="fa-solid fa-star" aria-hidden="true"></i> ${netflixTop10Rating(movie.netflixRank).toFixed(1)} / 5.0</p>`
+                            : Number(movie.voteAverage) > 0
+                                ? `<p class="movie-detail__rating"><i class="fa-solid fa-star" aria-hidden="true"></i> ${(Number(movie.voteAverage) / 2).toFixed(1)} / 5.0${Number(movie.voteCount) > 0 ? ` <span>(${Number(movie.voteCount).toLocaleString()}명)</span>` : ''}</p>`
+                                : '<p class="movie-detail__rating">관객 평점 정보 없음</p>'}
                     </div>
                 </div>
-                ${movie.ottProvider && !chartEntry ? `<p class="movie-detail__source">${esc(movie.ottProvider)}에서만 볼 수 있는 OTT 영화 · ${dotDate(movie.releaseDate)} 공개</p>` : ''}
+                ${movie.ottProvider && !chartEntry ? `<p class="movie-detail__source">${esc(movie.ottProvider)} OTT 영화${movie.releaseDate && !movie.netflixRank ? ` · ${dotDate(movie.releaseDate)} 공개` : ''}</p>` : ''}
                 <section class="movie-detail__section">
                     <h3>줄거리</h3>
-                    <p>${esc(movie.overview || chartEntry?.overview || synopsisFor(movie.title) || '등록된 줄거리가 없습니다.')}</p>
+                    <p>${esc(overview)}</p>
                 </section>
                 <section class="movie-detail__section">
                     <h3 id="movieReviewTitle">관객 리뷰</h3>
+                    <p class="movie-review__notice" id="movieReviewNotice" hidden></p>
                     <div id="movieReviewList"><p class="empty-note">리뷰를 불러오는 중…</p></div>
                     <button type="button" class="btn movie-review__more" id="movieReviewMore" hidden>더보기</button>
                 </section>
@@ -2063,7 +2240,18 @@
         const reviews = [...audienceReviews, ...externalReviews];
         const isDemoReviews = reviews.length === 0;
         const demoRatings = [4.5, 4, 5, 4.5, 4, 5];
-        const demoReviews = DEMO_CGV_REVIEWS[movieId]
+        const demoReviews = movie.netflixRank
+            ? (() => {
+                const rating = netflixTop10Rating(movie.netflixRank);
+                const synopsis = String(movie.overview || '').trim().replace(/[.!?。]+$/g, '') || movie.title;
+                const nicknames = ['필름산책', '오늘의관객', '장면수집가'];
+                return [
+                    { author: nicknames[0], content: `${synopsis} 이야기가 기대돼요.`, rating },
+                    { author: nicknames[1], content: `${movie.title}의 설정이 흥미로워서 전개가 궁금해요.`, rating },
+                    { author: nicknames[2], content: '인물들이 위기를 어떻게 헤쳐 나갈지 궁금해요.', rating }
+                ];
+            })()
+            : DEMO_CGV_REVIEWS[movieId]
             ? DEMO_CGV_REVIEWS[movieId].map(([author, content], index) => ({ author, content, rating: demoRatings[index % demoRatings.length] }))
             : (() => {
             const nicknames = ['필름산책', '오늘의관객', '장면수집가', '느린팝콘', '여운한스푼', '스크린너머'];
@@ -2086,7 +2274,14 @@
         let visibleReviewCount = Math.min(3, displayedReviews.length);
         if (!$('#movieReviewList')) return;
         $('#movieReviewTitle').textContent = isDemoReviews ? '추천 리뷰' : '관객 리뷰';
-        $('#movieReviewList').innerHTML = renderReviewCards(visibleReviewCount);
+        const reviewNotice = $('#movieReviewNotice');
+        if (isDemoReviews && movie.netflixRank) {
+            reviewNotice.textContent = '작품 줄거리와 정보를 바탕으로 작성한 추천 리뷰입니다.';
+            reviewNotice.hidden = false;
+        }
+        $('#movieReviewList').innerHTML = displayedReviews.length
+            ? renderReviewCards(visibleReviewCount)
+            : '<p class="empty-note">아직 등록된 관람 리뷰가 없습니다.</p>';
         $('#movieReviewMore').hidden = displayedReviews.length <= visibleReviewCount;
         $('#movieReviewMore').addEventListener('click', () => {
             visibleReviewCount = Math.min(visibleReviewCount + 3, displayedReviews.length);
@@ -2111,17 +2306,38 @@
         );
         data.movies = [...movieData.movies, ...apiData.movies];
         NETFLIX_ORIGINAL_MOVIES.forEach((movie) => {
-            const key = normalizeTitle(movie.title);
-            const existing = data.movies.find((item) => item.movieId === movie.movieId || normalizeTitle(item.title) === key);
-            if (existing) Object.assign(existing, { ...movie, movieId: existing.movieId, posterPath: existing.posterPath || movie.posterPath, overview: existing.overview || movie.overview });
-            else data.movies.push({ ...movie });
+            const titleKeys = [movie.title, movie.originalTitle].map(normalizeTitle).filter(Boolean);
+            const existing = data.movies.find((item) =>
+                item.movieId === movie.movieId ||
+                [item.title, item.originalTitle].some((title) => title && titleKeys.includes(normalizeTitle(title)))
+            );
+            if (existing) {
+                const hasAudienceRating = Number(existing.voteAverage) > 0 && Number(existing.voteCount) > 0;
+                Object.assign(existing, {
+                    ...movie,
+                    movieId: existing.movieId,
+                    title: movie.netflixRank ? movie.title : existing.title,
+                    originalTitle: existing.originalTitle || movie.originalTitle,
+                    releaseDate: existing.releaseDate || movie.releaseDate,
+                    genreIds: movie.netflixRank ? movie.genreIds : existing.genreIds?.length ? existing.genreIds : movie.genreIds,
+                    popularity: Number(existing.popularity) || movie.popularity,
+                    voteAverage: hasAudienceRating ? existing.voteAverage : Number(movie.voteCount) > 0 ? movie.voteAverage : 0,
+                    voteCount: hasAudienceRating ? existing.voteCount : Number(movie.voteCount) || 0,
+                    posterPath: movie.netflixRank ? movie.posterPath : existing.posterPath || movie.posterPath,
+                    overview: movie.netflixRank ? movie.overview : existing.overview || movie.overview
+                });
+            } else data.movies.push({ ...movie });
         });
-        data.genres = movieData.genres;
+        data.genres = movieData.genres.map((genre) => ({
+            ...genre,
+            name: genre.id === 10770 ? '드라마' : genre.name
+        }));
+        if (!data.genres.some((genre) => genre.id === 99001)) data.genres.push({ id: 99001, name: '공연' });
         mergeCgvChart(cgvData);
         mergeLotteChart(FALLBACK_LOTTE_CHART);
         mergeMegaboxChart(FALLBACK_MEGABOX_CHART);
         mergeCachedLiveCharts();
-        fillMissingOverviews(data.movies);
+        fillMissingOverviews([...data.movies, ...data.cgvMovies, ...data.lotteMovies, ...data.megaboxMovies]);
         data.samples = sampleData.samples;
         data.apiNextPage = apiData.nextPage;
         data.apiNextOffset = apiData.nextOffset;
