@@ -56,6 +56,13 @@
         <label class="lb" for="diary">실관람 다이어리</label>
         <textarea class="input input--area" id="diary" rows="5" placeholder="그날의 기분과 감상을 자유롭게 적어 보세요"></textarea>
 
+        <div class="media-field" id="mediaField">
+          <p class="lb">그날의 사진 <span class="count" id="mediaCount">0/2</span></p>
+          <div class="media-grid" id="mediaGrid"></div>
+          <input type="file" id="mediaInput" accept="image/*" multiple hidden>
+          <p class="media-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> 이 기기에만 저장되고 공개되지 않아요. 사진의 촬영 위치 정보는 지우고 저장해요.</p>
+        </div>
+
         <fieldset class="privacy-field">
           <legend class="lb">공개 범위</legend>
           <div class="privacy-options">

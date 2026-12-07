@@ -503,12 +503,21 @@
     const normalizeTitle = (title) => String(title || '').toLocaleLowerCase('ko-KR').replace(/[\s:：·☆★\-<>＜＞〈〉()!！]/g, '');
     const SYNOPSIS_BY_TITLE = new Map(Object.entries(CHART_SYNOPSES).map(([title, text]) => [normalizeTitle(title), text]));
     const synopsisFor = (title) => SYNOPSIS_BY_TITLE.get(normalizeTitle(title)) || '';
+    /* 영화관 줄거리에 섞인 HTML(<b>, <br>, &#40; 등)을 글자만 남기고 정리한다.
+       DOMParser 는 스크립트를 실행하지 않고 글자만 꺼내므로 안전하다. 이미 저장된 순위 데이터에도 적용된다. */
+    const HTML_TAG_RE = /<\/?(?:b|i|u|em|strong|span|font|p|div|br|a|sup|sub|small|big|center)(?:\s[^<>]*)?\/?>/gi;
+    const cleanOverview = (value) => {
+        let text = String(value || '').replace(/<\s*br\s*\/?\s*>/gi, ' ').replace(HTML_TAG_RE, '');
+        // &#40; → (, &lt; → < 처럼 바뀐 문자만 되돌린다 (<발푸르기스> 같은 글자는 그대로 남음)
+        if (/&[#a-z0-9]+;/i.test(text)) text = new DOMParser().parseFromString(`<textarea>${text.replace(/</g, '&lt;')}</textarea>`, 'text/html').querySelector('textarea').value;
+        return text.replace(HTML_TAG_RE, '').replace(/\s+/g, ' ').trim();
+    };
     /* 줄거리가 비어 있는 영화를 같은 제목의 앱 데이터나 줄거리 모음으로 채운다 */
     function fillMissingOverviews(list) {
         const sources = [...data.movies, ...data.cgvMovies, ...data.lotteMovies, ...data.megaboxMovies];
         const titleKeys = (movie) => [movie.title, movie.originalTitle].map(normalizeTitle).filter(Boolean);
         list.forEach((movie) => {
-            const overview = String(movie.overview || '').trim();
+            const overview = cleanOverview(movie.overview);
             if (overview) {
                 movie.overview = overview;
                 return;
@@ -561,7 +570,7 @@
         WRONG_PASSWORD: '비밀번호가 맞지 않아요.',
         NICKNAME_TAKEN: '이미 사용 중인 닉네임이에요.',
         WEAK_PASSWORD: '비밀번호는 영문자와 숫자를 조합해 8자 이상 입력해 주세요.',
-        INVALID_NICKNAME: '닉네임은 1~20자로 입력해 주세요.',
+        INVALID_NICKNAME: '닉네임은 1~20자 별명으로 입력해 주세요. (이메일·전화번호 등은 쓸 수 없어요)',
         SESSION_EXPIRED: '로그인이 만료되었어요. 다시 로그인해 주세요.',
         TICKET_NOT_FOUND: '티켓을 찾을 수 없어요.',
         INVALID_MOVIE: '영화 정보를 찾을 수 없어요.'
@@ -599,6 +608,15 @@
         return { salt: saltHex, passwordHash: toHex(bits), iterations };
     }
     const sameHash = (a, b) => a.length === b.length && [...a].reduce((diff, ch, i) => diff | (ch.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
+    /* 닉네임만으로 회원을 구분한다. 이메일·전화번호처럼 사람을 특정할 수 있는 값은 닉네임으로 받지 않는다 */
+    const looksLikePersonalInfo = (value) => {
+        const text = String(value || '').trim();
+        const digits = text.replace(/\D/g, '');
+        return /\S+@\S+\.\S+/.test(text) ||                     // 이메일
+            /01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.test(text) ||   // 휴대전화 번호
+            /\d{6}[-\s]?[1-4]\d{6}/.test(text) ||                  // 주민등록번호 형태
+            digits.length >= 8;                                     // 긴 숫자(전화번호·학번 등)
+    };
     const sameNickname = (a, b) => String(a || '').trim().toLocaleLowerCase() === String(b || '').trim().toLocaleLowerCase();
     /* 예전 버전이 평문으로 저장한 비밀번호를 해시로 바꾸고 평문은 지운다 */
     async function migrateLocalPasswords() {
@@ -714,26 +732,33 @@
             await rpc('film_delete_ticket', { p_token: sessionToken(), p_ticket_id: ticketId });
         },
 
-        /* 찜한 영화 목록 [{ movieId, movieTitle, posterUrl, chartKey, createdAt }] (최근에 찜한 순) */
+        /* 찜한 영화 목록 [{ movieId, movieTitle, posterUrl, chartKey, createdAt }] (최근에 찜한 순)
+           찜(즐겨찾기)은 클라우드 모드에서도 항상 이 브라우저의 localStorage('ticketbook.favorites')에 저장한다.
+           저장 항목은 영화 정보(id·제목·포스터·영화관)와 무작위 userId·찜한 시각뿐이고, 닉네임·비밀번호 등 개인정보는 넣지 않는다. */
         async loadFavorites(user) {
             if (!user) return [];
-            if (!isCloud) {
-                return local.get(STORE.favorites, [])
-                    .filter((f) => f.userId === user.userId)
-                    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-            }
-            return rpc('film_my_favorites', { p_token: sessionToken() });
+            return local.get(STORE.favorites, [])
+                .filter((f) => f.userId === user.userId)
+                .map(({ movieId, movieTitle, posterUrl, chartKey, createdAt }) => ({ movieId: Number(movieId), movieTitle, posterUrl, chartKey, createdAt }))
+                .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
         },
 
-        /* 찜하기(on=true) / 해제(on=false) */
+        /* 찜하기(on=true) / 해제(on=false) — localStorage 에만 저장 */
         async setFavorite(movie, on) {
-            if (!isCloud) {
-                const all = local.get(STORE.favorites, []).filter((f) => !(f.userId === data.user.userId && f.movieId === movie.movieId));
-                if (on) all.push({ ...movie, userId: data.user.userId, createdAt: new Date().toISOString() });
-                local.set(STORE.favorites, all);
-                return on ? movie : null;
+            const movieId = Number(movie.movieId);
+            const all = local.get(STORE.favorites, []).filter((f) => !(f.userId === data.user.userId && Number(f.movieId) === movieId));
+            if (on) {
+                all.push({
+                    movieId,
+                    movieTitle: String(movie.movieTitle || ''),
+                    posterUrl: String(movie.posterUrl || ''),
+                    chartKey: String(movie.chartKey || ''),
+                    userId: data.user.userId,
+                    createdAt: new Date().toISOString()
+                });
             }
-            return rpc('film_set_favorite', { p_token: sessionToken(), p_movie: movie, p_on: on });
+            local.set(STORE.favorites, all);
+            return on ? movie : null;
         },
 
         /* 영화 상세의 FILM LOG 관객 리뷰: 공개로 저장된 한줄평 [{ author, oneLineReview, rating, watchedAt, createdAt }] */
@@ -780,6 +805,9 @@
         return !Number.isNaN(d.getTime()) && ymd(d) === value;
     };
     const keepChartMovie = (movie) => validReleaseDate(movie.releaseDate) && movie.releaseDate <= ymd(today);
+    /* 실시간 순위는 영화관 사이트에 보이는 그대로(개봉 예정작 포함) 쓰고, 앱에 들어 있는 대체 순위만 개봉작으로 거른다.
+       예전에는 실시간 순위에서도 개봉 예정작을 빼서, CGV·메가박스 1·2위(예매 중인 개봉 예정작)가 사라져 사이트와 순위가 달랐다. */
+    const keepForChart = (chart) => (movie) => chart.isLive === true || keepChartMovie(movie);
     const siteRank = (movie) => Number(movie.cgvChartRank || movie.rank) || Infinity;
     const CHART_API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:8000/' : ROOT;
     const CHART_FETCH_TIMEOUT_MS = 8000;
@@ -843,7 +871,7 @@
         data.cgvChartUpdatedAt = chart.updatedAt || null;
         data.cgvChartIsLive = chart.isLive === true;
         const releasedMovies = chart.movies
-            .filter(keepChartMovie)
+            .filter(keepForChart(chart))
             .sort((a, b) => chart.isLive === true
                 ? siteRank(a) - siteRank(b)
                 : (Number(b.cgvReservationRate) || 0) - (Number(a.cgvReservationRate) || 0) ||
@@ -866,7 +894,7 @@
                 posterPath: chartMovie.posterPath || existing?.posterPath || '',
                 releaseDate: chartMovie.releaseDate || existing?.releaseDate || '',
                 genreIds,
-                overview: String(chartMovie.overview || '').trim() ||
+                overview: cleanOverview(chartMovie.overview) ||
                     String(existing?.overview || '').trim() ||
                     synopsisFor(chartMovie.title || existing?.title),
                 availableOn: ['theater'],
@@ -894,7 +922,7 @@
         data.lotteChartUpdatedAt = chart.updatedAt || null;
         data.lotteChartIsLive = chart.isLive === true;
         data.lotteMovies = chart.movies
-            .filter((movie) => /^\d+$/.test(String(movie.movieCode || '')) && keepChartMovie(movie))
+            .filter((movie) => /^\d+$/.test(String(movie.movieCode || '')) && keepForChart(chart)(movie))
             .sort((a, b) => chart.isLive === true
                 ? siteRank(a) - siteRank(b)
                 : (Number(b.reservationRate) || 0) - (Number(a.reservationRate) || 0) ||
@@ -910,7 +938,7 @@
         data.megaboxChartUpdatedAt = chart.updatedAt || null;
         data.megaboxChartIsLive = chart.isLive === true;
         data.megaboxMovies = chart.movies
-            .filter((movie) => /^\d+$/.test(String(movie.movieCode || '')) && keepChartMovie(movie))
+            .filter((movie) => /^\d+$/.test(String(movie.movieCode || '')) && keepForChart(chart)(movie))
             .sort((a, b) => chart.isLive === true
                 ? siteRank(a) - siteRank(b)
                 : (Number(b.reservationRate) || 0) - (Number(a.reservationRate) || 0) ||
@@ -932,7 +960,7 @@
             }
             movie.movieId = existing ? existing.movieId : CHART_ID_BASE[provider] + Number(movie.movieCode);
             movie.genreIds = existing?.genreIds || movie.genreIds || [];
-            movie.overview = String(movie.overview || '').trim() ||
+            movie.overview = cleanOverview(movie.overview) ||
                 String(existing?.overview || '').trim() ||
                 synopsisFor(movie.title);
             movie.availableOn = ['theater'];
@@ -1041,6 +1069,7 @@
             if (data.activeChartProvider === 'megabox') {
                 renderCinemaChart();
             }
+            if (page === 'home') renderCommunityReviews();
         } catch (error) {
             console.warn('메가박스 무비차트 실시간 갱신에 실패했습니다.', error);
         }
@@ -1052,6 +1081,7 @@
             if (data.activeChartProvider === 'lotte') {
                 renderCinemaChart();
             }
+            if (page === 'home') renderCommunityReviews();
         } catch (error) {
             console.warn('롯데시네마 무비차트 실시간 갱신에 실패했습니다.', error);
         }
@@ -1127,6 +1157,7 @@
         if (profile) {
             profile.innerHTML = '<i class="fa-solid fa-user" aria-hidden="true"></i>';
             profile.setAttribute('aria-label', data.user ? '프로필 메뉴' : '로그인');
+            // v0.6.23: 프로필 옆 'OO님' 표시는 없앰 — 회원을 특정할 수 없게 화면에 닉네임을 띄우지 않는다
             if (profile.tagName === 'A') profile.href = `${url('login')}?reason=myTickets`;
             profile.setAttribute('aria-expanded', 'false');
             const menu = document.createElement('div');
@@ -1197,108 +1228,281 @@
         if (line) ctx.fillText(line, x, y + n * lineH);
     }
 
-    function downloadTicket(t) {
+    /* 캔버스에 그릴 포스터 불러오기
+       캔버스로 이미지를 만들려면 이미지 서버가 다른 사이트의 사용을 허용(CORS)해야 한다.
+       TMDB·메가박스는 허용하지만 CGV·롯데시네마는 막기 때문에 아래 순서로 시도한다.
+       ① 원래 주소 → ② server.py 를 거친 주소(/api/poster, 서버가 켜져 있을 때) → ③ 같은 제목의 다른 포스터(메가박스·TMDB) */
+    function loadCanvasImage(src, timeout = 6000) {
+        return new Promise((resolve) => {
+            if (!src) { resolve(null); return; }
+            const img = new Image();
+            const timer = setTimeout(() => { img.src = ''; resolve(null); }, timeout);
+            img.crossOrigin = 'anonymous';
+            img.referrerPolicy = 'no-referrer';
+            img.onload = () => { clearTimeout(timer); resolve(img.naturalWidth ? img : null); };
+            img.onerror = () => { clearTimeout(timer); resolve(null); };
+            img.src = src;
+        });
+    }
+    async function loadTicketPoster(t) {
+        const abs = (p) => (p && !/^https?:\/\//i.test(p) ? new URL(ROOT + p, location.href).href : p);
+        const original = abs(t.posterUrl || movieById(Number(t.movieId))?.posterPath || '');
+        const key = normalizeTitle(t.movieTitle);
+        const corsFriendly = /image\.tmdb\.org|img\.megabox\.co\.kr/i;
+        const sameTitle = [...(data.megaboxMovies || []), ...(data.movies || [])]
+            .filter((m) => m.posterPath && normalizeTitle(m.title) === key && corsFriendly.test(m.posterPath))
+            .map((m) => m.posterPath);
+        const candidates = [
+            original,
+            /^https?:\/\//i.test(original) && !original.startsWith(location.origin) ? `${CHART_API_BASE}api/poster?url=${encodeURIComponent(original)}` : '',
+            ...sameTitle
+        ].filter((u, i, list) => u && list.indexOf(u) === i);
+        for (const src of candidates) {
+            const img = await loadCanvasImage(src, src.includes('/api/poster') ? 4000 : 6000);
+            if (img) return img;
+        }
+        return null;
+    }
+    function roundedRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+        else ctx.rect(x, y, w, h);
+    }
+
+    /* 티켓 PNG 를 만든다 → { blob, hasPoster } (실패하면 blob 이 null) */
+    async function buildTicketImage(t) {
         const W = 720, H = 1080;
         const c = document.createElement('canvas');
         c.width = W; c.height = H;
         const ctx = c.getContext('2d');
         const font = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+        try { await document.fonts?.ready; } catch { /* 글꼴 확인 실패는 무시 */ }
+        const poster = await loadTicketPoster(t);
+
+        // 배경 + 티켓 카드
         ctx.fillStyle = '#e5e5e5'; ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = '#fff'; ctx.strokeStyle = '#3a3a38'; ctx.lineWidth = 4;
-        ctx.fillRect(30, 30, W - 60, H - 60); ctx.strokeRect(30, 30, W - 60, H - 60);
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,.12)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 6;
+        ctx.fillStyle = '#fff'; roundedRect(ctx, 30, 30, W - 60, H - 60, 28); ctx.fill();
+        ctx.restore();
 
-        ctx.fillStyle = '#6f6f6b'; ctx.font = `700 22px ${font}`; ctx.textAlign = 'left';
-        ctx.fillText('MOBILE TICKET', 70, 92);
+        ctx.textAlign = 'left'; ctx.fillStyle = '#161615'; ctx.font = `800 24px ${font}`;
+        ctx.fillText('FILM LOG', 70, 92);
+        ctx.textAlign = 'right'; ctx.fillStyle = '#9b9b96'; ctx.font = `700 18px ${font}`;
+        ctx.fillText('MOBILE TICKET', W - 70, 92);
 
+        // 포스터 영역: 흐린 포스터를 배경으로 깔고, 가운데에 포스터 전체를 비율 그대로
         const px = 70, py = 120, pw = W - 140, ph = 560;
-        ctx.fillStyle = '#ececea'; ctx.fillRect(px, py, pw, ph);
-        ctx.strokeStyle = '#c4c4bf'; ctx.lineWidth = 2; ctx.strokeRect(px, py, pw, ph);
-        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + pw, py + ph); ctx.moveTo(px + pw, py); ctx.lineTo(px, py + ph); ctx.stroke();
-        ctx.fillStyle = '#ececea'; ctx.fillRect(W / 2 - 150, py + ph / 2 - 24, 300, 48);
-        ctx.fillStyle = '#6f6f6b'; ctx.font = `700 24px ${font}`; ctx.textAlign = 'center';
-        ctx.fillText('POSTER', W / 2, py + ph / 2 + 8);
+        ctx.save();
+        roundedRect(ctx, px, py, pw, ph, 18); ctx.clip();
+        if (poster) {
+            const cover = Math.max(pw / poster.naturalWidth, ph / poster.naturalHeight);
+            ctx.filter = 'blur(22px) brightness(.55)';
+            ctx.drawImage(poster, px + (pw - poster.naturalWidth * cover) / 2 - 20, py + (ph - poster.naturalHeight * cover) / 2 - 20,
+                poster.naturalWidth * cover + 40, poster.naturalHeight * cover + 40);
+            ctx.filter = 'none';
+            const fit = Math.min((pw - 40) / poster.naturalWidth, (ph - 40) / poster.naturalHeight);
+            const dw = poster.naturalWidth * fit, dh = poster.naturalHeight * fit;
+            const dx = px + (pw - dw) / 2, dy = py + (ph - dh) / 2;
+            ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+            ctx.save(); roundedRect(ctx, dx, dy, dw, dh, 10); ctx.fillStyle = '#000'; ctx.fill(); ctx.clip();
+            ctx.shadowColor = 'transparent';
+            ctx.drawImage(poster, dx, dy, dw, dh);
+            ctx.restore();
+        } else {
+            // 포스터를 끝내 못 불러오면 제목 카드
+            const g = ctx.createLinearGradient(px, py, px + pw, py + ph);
+            g.addColorStop(0, '#2b2b40'); g.addColorStop(1, '#6b4ce6');
+            ctx.fillStyle = g; ctx.fillRect(px, py, pw, ph);
+            ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.textAlign = 'center'; ctx.font = `800 40px ${font}`;
+            wrapText(ctx, t.movieTitle, W / 2, py + ph / 2 - 20, pw - 100, 52, 3);
+        }
+        ctx.restore();
 
         ctx.textAlign = 'left'; ctx.fillStyle = '#161615'; ctx.font = `800 40px ${font}`;
-        wrapText(ctx, t.movieTitle, 70, 748, W - 140, 48, 2);
+        wrapText(ctx, t.movieTitle, 70, 740, W - 140, 48, 2);
         ctx.fillStyle = '#6f6f6b'; ctx.font = `400 24px ${font}`;
         ctx.fillText(`${dotDate(t.watchedAt)} · ${viewLabel(t.viewType)}${t.place ? ' · ' + t.place : ''}`, 70, 830);
         if (t.rating) {
-            ctx.fillStyle = '#3a3a38'; ctx.font = `700 24px ${font}`;
-            ctx.fillText(`★ ${formatRating(t.rating)} / 5`, 70, 866);
+            ctx.fillStyle = '#f5b301'; ctx.font = `700 24px ${font}`;
+            ctx.fillText('★', 70, 866);
+            ctx.fillStyle = '#3a3a38';
+            ctx.fillText(`${formatRating(t.rating)} / 5`, 98, 866);
         }
 
-        ctx.setLineDash([10, 8]); ctx.strokeStyle = '#9b9b96'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(70, 890); ctx.lineTo(W - 70, 890); ctx.stroke(); ctx.setLineDash([]);
+        // 절취선 + 양옆 반원 홈
+        ctx.setLineDash([10, 8]); ctx.strokeStyle = '#c4c4bf'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(70, 892); ctx.lineTo(W - 70, 892); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#e5e5e5';
+        [30, W - 30].forEach((x) => { ctx.beginPath(); ctx.arc(x, 892, 18, 0, Math.PI * 2); ctx.fill(); });
 
         ctx.fillStyle = '#3a3a38'; ctx.font = `400 26px ${font}`;
-        if (t.oneLineReview) wrapText(ctx, `“${t.oneLineReview}”`, 70, 940, W - 140, 38, 2);
-        ctx.fillStyle = '#6f6f6b'; ctx.font = `700 22px ${font}`;
-        ctx.fillText(t.tags.join('  '), 70, 1010);
+        if (t.oneLineReview) wrapText(ctx, `“${t.oneLineReview}”`, 70, 942, W - 140, 38, 2);
+        ctx.fillStyle = '#6b4ce6'; ctx.font = `700 22px ${font}`;
+        ctx.fillText((t.tags || []).join('  '), 70, 1012);
 
-        c.toBlob((blob) => {
-            if (!blob) return toast('이미지를 만들지 못했어요');
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `ticket-${t.watchedAt}-${t.movieId}.png`;
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-            toast('티켓 이미지를 저장했어요');
-        }, 'image/png');
+        let blob = null;
+        try { blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png')); } catch { blob = null; }
+        return { blob, hasPoster: Boolean(poster) };
     }
 
-    async function shareTicket(t) {
-        const text = `${t.movieTitle} · ${dotDate(t.watchedAt)}${t.oneLineReview ? `\n“${t.oneLineReview}”` : ''}`;
-        try {
-            if (navigator.share) { await navigator.share({ title: '내 티켓북', text }); return; }
-            await navigator.clipboard.writeText(text);
-            toast('공유할 문구를 복사했어요');
-        } catch { /* 공유 취소 */ }
+    /* 같은 티켓 이미지를 여러 번 만들지 않도록 기억해 둔다 (티켓 상세에 들어오면 미리 만들어 둠) */
+    const ticketImageCache = new Map();
+    const ticketImageKey = (t) => JSON.stringify([t.ticketId, t.movieTitle, t.posterUrl, t.watchedAt, t.viewType, t.place, t.rating, t.oneLineReview, t.tags]);
+    function prepareTicketImage(t) {
+        const key = ticketImageKey(t);
+        if (!ticketImageCache.has(key)) ticketImageCache.set(key, buildTicketImage(t).catch(() => ({ blob: null, hasPoster: false })));
+        return ticketImageCache.get(key);
+    }
+    const ticketFileName = (t) => `ticket-${t.watchedAt}-${t.movieId}.png`;
+    function saveBlob(blob, name) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    async function downloadTicket(t) {
+        toast('티켓 이미지를 만드는 중…');
+        const { blob, hasPoster } = await prepareTicketImage(t);
+        if (!blob) { toast('이미지를 만들지 못했어요'); return; }
+        saveBlob(blob, ticketFileName(t));
+        toast(hasPoster ? '티켓 이미지를 저장했어요' : '포스터 없이 티켓 이미지를 저장했어요');
+    }
+
+    /* 카카오톡·인스타그램 공유: 티켓 이미지를 휴대폰 공유창(Web Share)으로 넘긴다.
+       공유창에서 카카오톡 / 인스타그램(스토리·피드·DM)을 고르면 이미지가 그대로 들어간다.
+       - 공유창은 https 주소나 127.0.0.1(localhost)에서만 열린다. 파일(file://)로 연 경우와 대부분의 PC는
+         이미지를 저장하고 직접 올리도록 안내한다.
+       - 브라우저는 버튼을 누른 직후에만 공유창을 허락해서, 이미지는 티켓 상세에 들어올 때 미리 만들어 둔다. */
+    const SHARE_TARGET_NAME = { kakao: '카카오톡', instagram: '인스타그램' };
+    async function shareTicket(t, target = '') {
+        const appName = SHARE_TARGET_NAME[target] || 'SNS';
+        const pending = prepareTicketImage(t);
+        let ready = null;
+        // 이미지가 이미 만들어져 있으면 바로, 아니면 잠깐 기다린다
+        ready = await Promise.race([pending, new Promise((resolve) => setTimeout(() => resolve(null), 50))]);
+        if (!ready) { toast('티켓 이미지를 만드는 중…'); ready = await pending; }
+        if (!ready?.blob) { toast('이미지를 만들지 못했어요'); return; }
+        const file = new File([ready.blob], ticketFileName(t), { type: 'image/png' });
+        const canShareFile = window.isSecureContext && typeof navigator.share === 'function' &&
+            typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+        if (canShareFile) {
+            try {
+                await navigator.share({ files: [file], title: `${t.movieTitle} · FILM LOG` });
+                return;
+            } catch (error) {
+                if (error?.name === 'AbortError') return; // 사용자가 공유창을 닫음
+                if (error?.name === 'NotAllowedError') { toast(`한 번 더 누르면 ${appName} 공유창이 열려요`); return; } // 이미지 만드는 사이 버튼 누른 효과가 끝남
+                console.warn('공유하지 못했습니다.', error);
+            }
+        }
+        // 공유창을 쓸 수 없는 환경: 이미지를 저장하고 안내
+        saveBlob(ready.blob, ticketFileName(t));
+        toast(`티켓 이미지를 저장했어요. ${appName}에서 사진으로 올려 주세요`);
     }
 
     /* =====================================================
        1 홈
        ===================================================== */
+    /* ===== 3사 통합 관객 평점 TOP 10 =====
+       세 영화관이 순위 데이터에 함께 주는 관람객 평점을 모아 순위를 매긴다 (10분마다 갱신되는 순위와 함께 바뀜).
+       - CGV: 에그지수(%) · 롯데시네마: 관람평 평점(10점) · 메가박스: 실관람 평점(10점)
+       - 영화관마다 점수 기준이 달라서(CGV 에그지수는 대부분 90%대) 원래 점수를 그대로 평균 내지 않고,
+         각 영화관 안에서의 위치(백분위 0~1)를 구해 평균한다. 이때 가운데 값(0.5)을 한 번 더 넣어 평균해서,
+         한 곳에서만 평가된 영화는 가운데 쪽으로 당겨지고 여러 영화관에서 고르게 높은 영화가 위로 온다.
+       - 화면의 큰 점수는 이 값을 3.0~5.0점으로 환산한 것이라 순위와 점수 순서가 항상 같다. 영화관별 원래 점수는 칩으로 보여 준다.
+       - '지금 많이 보는 영화' 중에서 고르도록, 세 영화관 중 한 곳이라도 예매율이 0.1% 이상인 영화만 순위에 넣는다
+         (그 영화는 세 영화관 점수를 모두 쓰고, 백분위도 순위에 넣을 수 있는 영화끼리만 비교).
+         (예매율이 거의 0%인 소규모 상영작이 관객 수십 명의 100%·10점으로 1위가 되던 문제 방지, v0.6.11)
+       - CGV 에그지수는 실시간 순위일 때 참여 인원 100명 이상만 쓴다. */
+    const RATING_MIN_EGG_COUNT = 100;
+    const RATING_MIN_BOOKING_RATE = 0.1;
+    const enoughBooking = (rate) => Number(rate) >= RATING_MIN_BOOKING_RATE;
+    const RATING_SAME_FILM_WORDS = /(특별판|감독판|확장판|디렉터스컷|리마스터링|리마스터|재개봉|앙코르|4k)$/;
+    const ratingTitleKey = (title) => normalizeTitle(title).replace(RATING_SAME_FILM_WORDS, '');
+    const theaterRatings = () => {
+        const cgvEgg = (m) => {
+            const egg = Number(m.cgvEggIndex);
+            if (!(egg > 0)) return null;
+            if (data.cgvChartIsLive && 'cgvEggCount' in m && Number(m.cgvEggCount) < RATING_MIN_EGG_COUNT) return null;
+            return egg;
+        };
+        return [
+            { key: 'cgv', label: 'CGV', movies: data.cgvMovies, score: cgvEgg, text: (v) => `${Math.round(v)}%` },
+            { key: 'lotte', label: '롯데', movies: data.lotteMovies, score: (m) => Number(m.audienceScore) > 0 ? Number(m.audienceScore) : null, text: (v) => v.toFixed(1) },
+            { key: 'megabox', label: '메가', movies: data.megaboxMovies, score: (m) => Number(m.audienceScore) > 0 ? Number(m.audienceScore) : null, text: (v) => v.toFixed(1) }
+        ];
+    };
+    function buildIntegratedRanking() {
+        const films = new Map();
+        // 한 곳이라도 예매율 0.1% 이상인 영화의 제목 목록
+        const bookedTitles = new Set();
+        [[data.cgvMovies, 'cgvReservationRate'], [data.lotteMovies, 'reservationRate'], [data.megaboxMovies, 'reservationRate']]
+            .forEach(([movies, field]) => (movies || []).forEach((m) => { if (enoughBooking(m[field])) bookedTitles.add(ratingTitleKey(m.title)); }));
+        theaterRatings().forEach(({ key, label, movies, score, text }) => {
+            const rated = (movies || []).map((movie) => ({ movie, value: score(movie) }))
+                .filter((r) => r.value !== null && bookedTitles.has(ratingTitleKey(r.movie.title)));
+            const values = rated.map((r) => r.value);
+            rated.forEach(({ movie, value }) => {
+                // 백분위: 이 영화관에서 이 영화보다 점수가 낮은 영화 비율 (같은 점수는 절반으로 계산)
+                const lower = values.filter((v) => v < value).length;
+                const same = values.filter((v) => v === value).length - 1;
+                const percentile = values.length > 1 ? (lower + same / 2) / (values.length - 1) : 0.5;
+                const titleKey = ratingTitleKey(movie.title);
+                if (!titleKey) return;
+                const film = films.get(titleKey) || { titleKey, scores: {} };
+                if (film.scores[key]) return; // 같은 영화관에 같은 영화가 두 번 있으면 첫 번째(순위가 높은 쪽)만
+                film.scores[key] = { label, value, text: text(value), percentile, movie };
+                films.set(titleKey, film);
+            });
+        });
+        const ranked = [...films.values()].map((film) => {
+            const entries = Object.values(film.scores);
+            const avg = (entries.reduce((sum, e) => sum + e.percentile, 0) + 0.5) / (entries.length + 1);
+            // 상세 화면 연결은 CGV → 롯데시네마 → 메가박스 순으로 있는 영화를 쓴다
+            const linkKey = ['cgv', 'lotte', 'megabox'].find((k) => film.scores[k]);
+            return {
+                ...film,
+                theaterCount: entries.length,
+                percentile: avg,
+                rating: Math.round((3 + avg * 2) * 10) / 10,
+                linkKey,
+                movie: film.scores[linkKey].movie
+            };
+        });
+        return ranked.sort((a, b) => b.percentile - a.percentile || b.theaterCount - a.theaterCount).slice(0, 10);
+    }
+
     function renderCommunityReviews() {
-        const highestRatedCgvMovie = [...data.cgvMovies]
-            .filter((movie) => Number.isFinite(Number(movie.cgvEggIndex)))
-            .sort((a, b) => Number(b.cgvEggIndex) - Number(a.cgvEggIndex))[0];
-        const topRating = 4.5;
-        const ratingOf = (movie) => movie === highestRatedCgvMovie || movie.movieId === 30001323
-            ? topRating
-            : Math.min(topRating, Math.round(Number(movie.voteAverage) / 2 * 10) / 10);
-        const ratedOttMovies = data.movies
-            .filter((movie) =>
-                movie.source !== 'cgv' &&
-                movie.availableOn?.includes('ott') &&
-                Number(movie.voteAverage) > 0 &&
-                (
-                    (movie.netflixRank && Number(movie.voteCount) > 0) ||
-                    (movie.releaseDate && Number(movie.releaseDate.slice(0, 4)) <= 2020)
-                )
-            )
-            .sort((a, b) => ratingOf(b) - ratingOf(a) || (Number(b.voteCount) || 0) - (Number(a.voteCount) || 0));
-        const reviews = [highestRatedCgvMovie, ...ratedOttMovies.slice(0, 9)].filter(Boolean).slice(0, 10);
-        $('#communityReviews').innerHTML = reviews.map((movie, index) => {
-            const rating = ratingOf(movie);
+        const list = $('#communityReviews');
+        if (!list) return;
+        const ranking = buildIntegratedRanking();
+        if (!ranking.length) {
+            list.innerHTML = '<li class="community-review"><p class="community-review__empty">영화관 평점을 불러오는 중이에요.</p></li>';
+            return;
+        }
+        list.innerHTML = ranking.map((film, index) => {
+            const movie = film.movie;
+            const rating = film.rating;
+            const href = film.linkKey === 'cgv' ? `${url('movie')}?movieId=${movie.movieId}` : chartMovieHref(movie, film.linkKey);
             const genres = (movie.genreIds || []).map(genreName).filter(Boolean).slice(0, 2);
-            const isCgvPick = movie === highestRatedCgvMovie;
-            const subtitle = isCgvPick
-                ? `${movie.releaseDate ? movie.releaseDate.slice(0, 4) + ' · ' : ''}CGV 상영작`
-                : movie.netflixRank
-                    ? `넷플릭스 TOP 10 #${movie.netflixRank}`
-                    : `${movie.releaseDate ? movie.releaseDate.slice(0, 4) + ' · ' : ''}OTT 스테디셀러`;
+            const chips = ['cgv', 'lotte', 'megabox'].filter((k) => film.scores[k])
+                .map((k) => `<b class="is-${k}" title="${k === 'cgv' ? 'CGV 에그지수' : k === 'lotte' ? '롯데시네마 관람평 평점(10점 만점)' : '메가박스 실관람 평점(10점 만점)'}">${film.scores[k].label} ${film.scores[k].text}</b>`)
+                .join('');
             return `
                 <li class="community-review">
-                    <a class="community-review__link" href="${url('movie')}?movieId=${movie.movieId}">
+                    <a class="community-review__link" href="${href}">
                         <div class="community-review__top">
                             <span class="community-review__rank">${index + 1}</span>
-                            ${posterHtml(movie.title, movie.posterPath, 'poster--xs community-review__poster', '', '', movie.source)}
+                            ${posterHtml(movie.title, movie.posterPath, 'poster--xs community-review__poster', '', '', film.linkKey)}
                             <div class="community-review__movie">
-                                <div class="community-review__title"><strong>${esc(movie.title)}</strong>${heartButton(movie, '', 'heart-btn--mini')}</div>
-                                <span>${subtitle}</span>
+                                <div class="community-review__title"><strong>${esc(movie.title)}</strong>${heartButton(movie, film.linkKey === 'cgv' ? '' : film.linkKey, 'heart-btn--mini')}</div>
+                                <span class="community-review__theaters">${chips}</span>
                                 ${genres.length ? `<span class="community-review__genres">${genres.map((g) => `<em>${esc(g)}</em>`).join('')}</span>` : ''}
                             </div>
-                            <div class="community-review__score" aria-label="관객 평점 5점 만점에 ${rating.toFixed(1)}점">
+                            <div class="community-review__score" aria-label="3사 통합 관객 평점 5점 만점에 ${rating.toFixed(1)}점">
                                 <b>${rating.toFixed(1)}</b>
                                 <span class="score-stars" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, rating / 5 * 100)).toFixed(0)}%"></span></span>
                                 <small>/ 5.0</small>
@@ -1311,6 +1515,17 @@
 
     function initHome() {
         renderCommunityReviews();
+        // 통합 평점 제목 옆 i 버튼: 계산 기준 설명 열기/닫기
+        const infoBtn = $('#communityInfoBtn');
+        const infoText = $('#communityInfo');
+        if (infoBtn && infoText) {
+            infoBtn.addEventListener('click', () => {
+                const open = infoText.hidden;
+                infoText.hidden = !open;
+                infoBtn.setAttribute('aria-expanded', String(open));
+                infoBtn.classList.toggle('is-open', open);
+            });
+        }
         renderCinemaChart();
         const rememberHomeOrigin = (event) => {
             if (event.target.closest('a[href*="movie.html"]')) session.set(SESSION.movieOrigin, 'home');
@@ -1541,6 +1756,17 @@
             return [...merged.values()];
         };
 
+        /* 아직 개봉 전인 영화(예매 중)는 포스터에 '12/16 개봉' 표시. 화면을 그릴 때마다 오늘 날짜와 비교하므로
+           개봉일이 되면 저절로 사라진다. 개봉일이 없거나 형식이 이상하면 표시하지 않는다. */
+        const upcomingLabel = (movie) => {
+            const value = String(movie.releaseDate || '');
+            if (!validReleaseDate(value)) return '';
+            const now = new Date();
+            if (value <= ymd(now)) return '';
+            const [y, mo, d] = value.split('-').map(Number);
+            return `${y === now.getFullYear() ? '' : `${y}.`}${mo}/${d} 개봉`;
+        };
+
         const filtered = () => {
             const q = s.query.trim().toLowerCase();
             const movies = s.viewType === 'theater' ? getTheaterMovies() : data.movies;
@@ -1622,7 +1848,7 @@
                 return `
                 <div class="card-wrap">
                 <a class="card" href="${href}">
-                    ${posterHtml(m.title, m.posterPath, '', '', '', m.source)}
+                    ${posterHtml(m.title, m.posterPath, '', upcomingLabel(m), 'badge--upcoming', m.source)}
                     <p class="card__t">${esc(m.title)}</p>
                     <p class="card__m">${searchMovieMeta(m)}</p>
                 </a>
@@ -1697,6 +1923,257 @@
     /* =====================================================
        4·5 티켓 작성 / 저장 완료
        ===================================================== */
+    /* ===== 관람 사진 · 동영상 (v0.6.18) =====
+       사진·동영상은 용량이 커서 localStorage(약 5MB)에 담을 수 없으므로 같은 브라우저의 IndexedDB 에 저장한다.
+       - 서버·DB로 보내지 않고 이 기기(브라우저)에만 저장된다.
+       - 사진은 다시 그려서(JPEG) 저장 → 촬영 위치(GPS) 등 사진 속 정보(EXIF)가 지워진다. 긴 변 1600px로 줄임.
+       - 한 티켓에 사진 최대 2개(v0.6.19). 동영상은 올릴 수 없음(v0.6.20).
+       - 작성 중에 고른 파일은 'draft:영화id' / 'edit:티켓id' 이름으로 임시 저장해 두었다가, 티켓을 저장할 때 티켓에 연결한다
+         (로그인하러 다녀와도 고른 사진이 남아 있다). */
+    const MEDIA_LIMIT = 2;
+    const MEDIA_IMAGE_MAX_SIDE = 1600;
+    let mediaDbPromise = null;
+    function mediaDb() {
+        if (!mediaDbPromise) {
+            mediaDbPromise = new Promise((resolve, reject) => {
+                if (!window.indexedDB) { reject(new Error('IndexedDB 를 쓸 수 없는 브라우저예요')); return; }
+                const req = indexedDB.open('filmlog-media', 1);
+                req.onupgradeneeded = () => {
+                    const store = req.result.createObjectStore('media', { keyPath: 'id' });
+                    store.createIndex('owner', 'owner');
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+        return mediaDbPromise;
+    }
+    async function mediaTx(mode, work) {
+        const db = await mediaDb();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction('media', mode);
+            const store = tx.objectStore('media');
+            let result;
+            Promise.resolve(work(store)).then((value) => { result = value; });
+            tx.oncomplete = () => resolve(result);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    }
+    const idbRequest = (req) => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+    /* owner(티켓 id 또는 임시 이름)의 사진·동영상 목록 (넣은 순서대로) */
+    async function mediaList(owner) {
+        try {
+            const db = await mediaDb();
+            const list = await idbRequest(db.transaction('media').objectStore('media').index('owner').getAll(owner));
+            return list.sort((a, b) => a.order - b.order || String(a.createdAt).localeCompare(String(b.createdAt)));
+        } catch (error) {
+            console.warn('사진·동영상을 불러오지 못했습니다.', error);
+            return [];
+        }
+    }
+    const mediaPut = (records) => mediaTx('readwrite', (store) => records.forEach((r) => store.put(r)));
+    const mediaDelete = (ids) => mediaTx('readwrite', (store) => ids.forEach((id) => store.delete(id)));
+    async function mediaMove(fromOwner, toOwner) {
+        const list = await mediaList(fromOwner);
+        if (list.length) await mediaPut(list.map((r) => ({ ...r, owner: toOwner })));
+    }
+    async function mediaDeleteOwner(owner) {
+        const list = await mediaList(owner);
+        if (list.length) await mediaDelete(list.map((r) => r.id));
+    }
+    /* 여러 티켓의 '첫 번째로 등록한 사진'을 한 번에 → Map(티켓 id → 사진 기록) (캘린더용) */
+    async function mediaFirstPhotos(ticketIds) {
+        const wanted = new Set(ticketIds);
+        const first = new Map();
+        try {
+            const db = await mediaDb();
+            const all = await idbRequest(db.transaction('media').objectStore('media').getAll());
+            all.filter((r) => wanted.has(r.owner) && r.kind === 'image')
+                .sort((a, b) => a.order - b.order || String(a.createdAt).localeCompare(String(b.createdAt)))
+                .forEach((r) => { if (!first.has(r.owner)) first.set(r.owner, r); });
+        } catch (error) {
+            console.warn('캘린더 사진을 불러오지 못했습니다.', error);
+        }
+        return first;
+    }
+
+    /* 3일 넘게 남아 있는 임시(작성 중) 사진은 정리 */
+    async function cleanupDraftMedia() {
+        try {
+            const db = await mediaDb();
+            const all = await idbRequest(db.transaction('media').objectStore('media').getAll());
+            const old = Date.now() - 3 * 24 * 60 * 60 * 1000;
+            const stale = all.filter((r) => /^(draft|edit):/.test(r.owner) && new Date(r.createdAt).getTime() < old).map((r) => r.id);
+            if (stale.length) await mediaDelete(stale);
+        } catch { /* 정리 실패는 무시 */ }
+    }
+    /* 사진: 방향을 바로잡고 줄여서 JPEG 로 다시 저장 (EXIF·GPS 제거) */
+    async function prepareImage(file) {
+        let source;
+        try {
+            source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        } catch {
+            source = await new Promise((resolve, reject) => {
+                const img = new Image();
+                const src = URL.createObjectURL(file);
+                img.onload = () => { URL.revokeObjectURL(src); resolve(img); };
+                img.onerror = () => { URL.revokeObjectURL(src); reject(new Error('이미지를 열 수 없어요')); };
+                img.src = src;
+            });
+        }
+        const sw = source.width || source.naturalWidth, sh = source.height || source.naturalHeight;
+        const scale = Math.min(1, MEDIA_IMAGE_MAX_SIDE / Math.max(sw, sh));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
+        canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+        source.close?.();
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+        if (!blob) throw new Error('이미지를 저장할 수 없어요');
+        return { kind: 'image', mime: 'image/jpeg', blob };
+    }
+    /* 사진만 받는다 (v0.6.20부터 동영상은 올릴 수 없음. 예전에 올린 동영상은 그대로 보임) */
+    async function prepareMediaFile(file) {
+        if (file.type.startsWith('image/')) return prepareImage(file);
+        if (file.type.startsWith('video/')) throw new Error('동영상은 올릴 수 없어요. 사진만 올려 주세요');
+        throw new Error('사진만 올릴 수 있어요');
+    }
+    /* 작은 썸네일 칸 (작성 화면: 지우기 버튼 / 상세 화면: 눌러서 크게 보기) */
+    function mediaThumbHtml(record, urlFor, { removable = false } = {}) {
+        const src = urlFor(record);
+        const inner = record.kind === 'video'
+            ? `<video src="${src}#t=0.1" muted playsinline preload="metadata"></video><span class="media-thumb__play" aria-hidden="true"><i class="fa-solid fa-play"></i></span>`
+            : `<img src="${src}" alt="">`;
+        return `<div class="media-thumb">
+                <button type="button" class="media-thumb__open" data-media-open="${record.id}" aria-label="${record.kind === 'video' ? '동영상' : '사진'} 크게 보기">${inner}</button>
+                ${removable ? `<button type="button" class="media-thumb__remove" data-media-remove="${record.id}" aria-label="삭제"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}
+            </div>`;
+    }
+    /* 크게 보기 (사진 / 동영상 재생), 좌우로 넘기기 */
+    function openMediaViewer(records, startId, urlFor) {
+        let index = Math.max(0, records.findIndex((r) => r.id === startId));
+        const el = document.createElement('div');
+        el.className = 'media-viewer';
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-modal', 'true');
+        el.setAttribute('aria-label', '사진 보기');
+        const render = () => {
+            const r = records[index];
+            el.innerHTML = `
+                <button type="button" class="media-viewer__close" aria-label="닫기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                <div class="media-viewer__stage">${r.kind === 'video'
+                    ? `<video src="${urlFor(r)}" controls autoplay playsinline></video>`
+                    : `<img src="${urlFor(r)}" alt="관람 사진 ${index + 1}">`}</div>
+                ${records.length > 1 ? `
+                    <button type="button" class="media-viewer__nav media-viewer__nav--prev" aria-label="이전"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+                    <button type="button" class="media-viewer__nav media-viewer__nav--next" aria-label="다음"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                    <p class="media-viewer__count">${index + 1} / ${records.length}</p>` : ''}`;
+            $('.media-viewer__close', el).focus();
+        };
+        const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
+        const move = (step) => { index = (index + step + records.length) % records.length; render(); };
+        const onKey = (e) => { if (e.key === 'Escape') close(); if (e.key === 'ArrowLeft') move(-1); if (e.key === 'ArrowRight') move(1); };
+        el.addEventListener('click', (e) => {
+            if (e.target.closest('.media-viewer__close') || e.target === el) close();
+            else if (e.target.closest('.media-viewer__nav--prev')) move(-1);
+            else if (e.target.closest('.media-viewer__nav--next')) move(1);
+        });
+        document.addEventListener('keydown', onKey);
+        ($('.app') || document.body).appendChild(el);
+        render();
+    }
+    /* 화면마다 objectURL 을 만들고, 다시 그릴 때 정리한다 */
+    function mediaUrlPool() {
+        const urls = new Map();
+        return {
+            urlFor: (r) => { if (!urls.has(r.id)) urls.set(r.id, URL.createObjectURL(r.blob)); return urls.get(r.id); },
+            release: (keepIds = []) => { [...urls.keys()].forEach((id) => { if (!keepIds.includes(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } }); }
+        };
+    }
+
+    /* 작성 화면: 사진·동영상 고르기 · 미리보기 · 지우기 */
+    async function initWriteMedia(draft) {
+        const grid = $('#mediaGrid');
+        const input = $('#mediaInput');
+        if (!grid || !input) return { commit: async () => {} };
+        const stageOwner = draft.ticketId ? `edit:${draft.ticketId}` : `draft:${draft.movieId}`;
+        const pool = mediaUrlPool();
+        let existing = draft.ticketId ? await mediaList(draft.ticketId) : [];
+        let staged = await mediaList(stageOwner);
+        let removed = new Set();
+        const visible = () => [...existing.filter((r) => !removed.has(r.id)), ...staged];
+        const render = () => {
+            const list = visible();
+            pool.release(list.map((r) => r.id));
+            $('#mediaCount').textContent = `${list.length}/${MEDIA_LIMIT}`;
+            grid.innerHTML = list.map((r) => mediaThumbHtml(r, pool.urlFor, { removable: true })).join('') +
+                (list.length < MEDIA_LIMIT ? `<label class="media-add" for="mediaInput"><i class="fa-solid fa-camera" aria-hidden="true"></i><span>사진 추가</span></label>` : '');
+        };
+        render();
+        input.addEventListener('change', async () => {
+            const files = [...input.files];
+            input.value = '';
+            if (!files.length) return;
+            const room = MEDIA_LIMIT - visible().length;
+            if (files.length > room) toast(`사진은 한 티켓에 ${MEDIA_LIMIT}장까지 올릴 수 있어요`);
+            const added = [];
+            for (const file of files.slice(0, Math.max(0, room))) {
+                try {
+                    const prepared = await prepareMediaFile(file);
+                    added.push({ ...prepared, id: uid(), owner: stageOwner, order: Date.now() + added.length, createdAt: new Date().toISOString() });
+                } catch (error) {
+                    toast(error.message || '파일을 올리지 못했어요');
+                }
+            }
+            if (!added.length) return;
+            try {
+                await mediaPut(added);
+                staged = [...staged, ...added];
+                render();
+            } catch (error) {
+                toast(error?.name === 'QuotaExceededError' ? '저장 공간이 부족해요. 다른 사진으로 다시 올려 주세요' : '사진을 저장하지 못했어요');
+            }
+        });
+        grid.addEventListener('click', async (e) => {
+            const removeBtn = e.target.closest('[data-media-remove]');
+            if (removeBtn) {
+                const id = removeBtn.dataset.mediaRemove;
+                if (staged.some((r) => r.id === id)) {
+                    staged = staged.filter((r) => r.id !== id);
+                    try { await mediaDelete([id]); } catch { /* 다음 정리 때 지워짐 */ }
+                } else removed.add(id);
+                render();
+                return;
+            }
+            const openBtn = e.target.closest('[data-media-open]');
+            if (openBtn) openMediaViewer(visible(), openBtn.dataset.mediaOpen, pool.urlFor);
+        });
+        return {
+            /* 티켓을 저장한 뒤 호출: 임시 사진을 티켓에 연결하고, 지운 사진을 실제로 삭제 */
+            async commit(ticketId) {
+                const base = existing.filter((r) => !removed.has(r.id)).length;
+                await mediaPut(staged.map((r, i) => ({ ...r, owner: ticketId, order: base + i })));
+                if (removed.size) await mediaDelete([...removed]);
+            }
+        };
+    }
+
+    /* 상세 화면: 갤러리 */
+    async function renderDetailMedia(ticketId) {
+        const box = $('#detailMedia');
+        if (!box) return;
+        const list = await mediaList(ticketId);
+        if (!list.length) { box.hidden = true; return; }
+        const pool = mediaUrlPool();
+        box.hidden = false;
+        box.innerHTML = `<p class="lb">그날의 사진 <span class="count">${list.length}</span></p>
+            <div class="media-grid media-grid--view">${list.map((r) => mediaThumbHtml(r, pool.urlFor)).join('')}</div>`;
+        box.addEventListener('click', (e) => {
+            const openBtn = e.target.closest('[data-media-open]');
+            if (openBtn) openMediaViewer(list, openBtn.dataset.mediaOpen, pool.urlFor);
+        });
+    }
+
     function initWrite() {
         const savedId = params.get('saved');
         if (savedId) return showSaved(savedId);
@@ -1724,6 +2201,8 @@
         draft.rating = Number(draft.rating) || 0;
 
         $('#formView').hidden = false;
+        void cleanupDraftMedia();
+        const mediaReady = initWriteMedia(draft).catch((error) => { console.warn('사진 첨부를 쓸 수 없습니다.', error); $('#mediaField')?.setAttribute('hidden', ''); return { commit: async () => {} }; });
         $('#writeTitle').textContent = draft.ticketId ? '티켓 수정' : '티켓 작성';
         $('#saveBtn').textContent = draft.ticketId ? '수정 저장' : '티켓 저장';
         $('#writePoster').outerHTML = posterHtml(draft.movieTitle, draft.posterUrl, 'poster--md');
@@ -1820,6 +2299,8 @@
                 };
                 try {
                     const ticket = await backend.saveTicket(fields, draft.ticketId);
+                    try { await (await mediaReady).commit(ticket.ticketId); }
+                    catch (error) { console.warn('사진·동영상을 티켓에 연결하지 못했습니다.', error); toast('티켓은 저장했지만 사진 저장에 실패했어요'); }
                     session.del(SESSION.draft);
                     location.replace(`${url('write')}?saved=${encodeURIComponent(ticket.ticketId)}`);
                 } catch (error) {
@@ -1883,6 +2364,7 @@
             const signup = mode === 'signup';
             if (!nickname) return authError('닉네임을 입력해 주세요.');
             if (nickname.length > 20) return authError('닉네임은 20자 이하로 입력해 주세요.');
+            if (signup && looksLikePersonalInfo(nickname)) return authError('이메일·전화번호처럼 누군지 알 수 있는 정보는 닉네임으로 쓸 수 없어요. 별명을 입력해 주세요.');
             if (!isValidPassword(pw)) return authError('비밀번호는 영문자와 숫자를 조합해 8자 이상 입력해 주세요.');
             const submit = $('#loginSubmit');
             submit.disabled = true;
@@ -1922,10 +2404,23 @@
     if (!['recent', 'old'].includes(my.sort)) my.sort = 'recent'; /* 예전에 고른 제목순은 최근 관람순으로 */
     const persistMy = () => session.set(SESSION.my, my);
 
+    /* NEW 표시: 관람일이 아니라 '가장 최근에 작성한' 티켓 1장. 작성한 지 7일이 지나면 표시하지 않는다.
+       정렬·태그 필터와 상관없이 그 티켓에 붙는다. */
+    const NEW_TICKET_DAYS = 7;
+    function newestTicketId() {
+        const newest = [...myTickets()].filter((t) => t.createdAt)
+            .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+        if (!newest) return '';
+        const age = Date.now() - new Date(newest.createdAt).getTime();
+        return Number.isFinite(age) && age <= NEW_TICKET_DAYS * 24 * 60 * 60 * 1000 ? newest.ticketId : '';
+    }
+
     function filteredTickets() {
+        // 관람일이 같으면 나중에 작성한 티켓이 먼저 (최근 관람순) / 먼저 작성한 티켓이 먼저 (오래된 관람순)
+        const written = (t) => String(t.createdAt || '');
         const sorters = {
-            recent: (a, b) => b.watchedAt.localeCompare(a.watchedAt),
-            old: (a, b) => a.watchedAt.localeCompare(b.watchedAt)
+            recent: (a, b) => b.watchedAt.localeCompare(a.watchedAt) || written(b).localeCompare(written(a)),
+            old: (a, b) => a.watchedAt.localeCompare(b.watchedAt) || written(a).localeCompare(written(b))
         };
         return myTickets().filter((t) => !my.tag || t.tags.includes(my.tag)).sort(sorters[my.sort]);
     }
@@ -1982,13 +2477,17 @@
         if (!all.length) return;
 
         const renderGrid = () => {
-            const list = filteredTickets();
+            const newId = newestTicketId();
+            // 최근 관람순에서는 NEW 티켓(가장 최근에 작성한 티켓)을 격자 맨 앞(왼쪽 위)에 고정한다 (와이어프레임 기준)
+            const sorted = filteredTickets();
+            const pinned = my.sort === 'recent' ? sorted.find((t) => t.ticketId === newId) : null;
+            const list = pinned ? [pinned, ...sorted.filter((t) => t !== pinned)] : sorted;
             $('#mySort').value = my.sort;
             $('#myCount').textContent = `총 ${list.length}장`;
             $('#myGrid').innerHTML = list.length
-                ? list.map((t, i) => `
+                ? list.map((t) => `
                     <a class="card" href="${url('detail')}?id=${t.ticketId}">
-                        ${posterHtml(t.movieTitle, t.posterUrl, '', i === 0 && !my.tag && my.sort === 'recent' ? 'NEW' : '')}
+                        ${posterHtml(t.movieTitle, t.posterUrl, '', t.ticketId === newId ? 'NEW' : '', 'badge--new')}
                         <p class="card__t">${esc(t.movieTitle)}</p>
                         <p class="card__m">${dotDate(t.watchedAt)}</p>
                     </a>`).join('')
@@ -2005,11 +2504,24 @@
         $('#calendarView').hidden = all.length === 0;
         if (!all.length) return;
 
-        // 가장 최근 관람 월에서 시작 (없으면 이번 달)
-        const latest = [...all].sort((a, b) => b.watchedAt.localeCompare(a.watchedAt))[0];
-        let yearMonth = session.get('ticketbook.ym', null) || latest.watchedAt.slice(0, 7);
-        let selected = session.get('ticketbook.sel', null) || latest.watchedAt;
-        if (selected.slice(0, 7) !== yearMonth) selected = `${yearMonth}-01`;
+        // 처음 들어오거나 티켓이 새로 생기면 '가장 최근에 작성한 티켓'의 날짜에서 시작.
+        // 그 밖에는 직전에 보던 달·날짜를 이어서 보여 주되, 기록이 없는 날이 잡혀 있으면 그 달의 가장 최근 관람일을 고른다.
+        const recordDates = new Set(all.map((t) => t.watchedAt));
+        const newestWritten = [...all].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || b.watchedAt.localeCompare(a.watchedAt))[0];
+        const latestInMonth = (yyyyMm) => [...recordDates].filter((d) => d.startsWith(yyyyMm)).sort().pop() || '';
+        const seenKey = all.map((t) => t.ticketId).sort().join(',');
+        const sameTickets = session.get('ticketbook.calSeen', '') === seenKey;
+        let yearMonth = (sameTickets && session.get('ticketbook.ym', null)) || newestWritten.watchedAt.slice(0, 7);
+        let selected = (sameTickets && session.get('ticketbook.sel', null)) || newestWritten.watchedAt;
+        if (selected.slice(0, 7) !== yearMonth || !recordDates.has(selected)) selected = latestInMonth(yearMonth) || `${yearMonth}-01`;
+        session.set('ticketbook.calSeen', seenKey);
+        // 그날의 사진: 그날 티켓 중 먼저 작성한 티켓의 첫 번째 사진을 날짜 칸에 보여 준다 (사진을 불러오면 다시 그림)
+        let photos = new Map();
+        const photoPool = mediaUrlPool();
+        const dayPhoto = (tickets) => [...tickets]
+            .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
+            .map((t) => photos.get(t.ticketId)).find(Boolean);
+        mediaFirstPhotos(all.map((t) => t.ticketId)).then((map) => { photos = map; if (map.size) render(); });
 
         function render() {
             const [y, m] = yearMonth.split('-').map(Number);
@@ -2022,13 +2534,17 @@
                 const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
                 if (i >= 35 && d.getMonth() !== m - 1) break;
                 const key = ymd(d), ts = byDate[key] || [];
-                const cls = ['cal__d', d.getMonth() !== m - 1 ? 'is-out' : '', key === ymd(today) ? 'is-today' : '', key === selected ? 'is-sel' : '', ts.length ? 'has-record' : ''].join(' ');
-                const ariaLabel = `${d.getMonth() + 1}월 ${d.getDate()}일${ts.length ? `, 관람 기록 ${ts.length}건` : ''}`;
-                cells.push(`<button type="button" class="${cls}" data-date="${key}" aria-label="${ariaLabel}" aria-pressed="${key === selected}"><span>${d.getDate()}</span></button>`);
+                const photo = ts.length ? dayPhoto(ts) : null;
+                const cls = ['cal__d', d.getMonth() !== m - 1 ? 'is-out' : '', key === ymd(today) ? 'is-today' : '', key === selected ? 'is-sel' : '', ts.length ? 'has-record' : '', photo ? 'has-photo' : ''].join(' ');
+                const ariaLabel = `${d.getMonth() + 1}월 ${d.getDate()}일${ts.length ? `, 관람 기록 ${ts.length}건` : ''}${photo ? ', 사진 있음' : ''}`;
+                cells.push(`<button type="button" class="${cls}" data-date="${key}" aria-label="${ariaLabel}" aria-pressed="${key === selected}">${photo ? `<img class="cal__photo" src="${photoPool.urlFor(photo)}" alt="">` : ''}<span>${d.getDate()}</span></button>`);
             }
             $('#calGrid').innerHTML = cells.join('');
             const sel = byDate[selected] || [];
-            $('#calSelTitle').textContent = `관람 ${sel.length}건`;
+            // 선택한 날의 건수에 날짜를 붙이고, 이번 달 전체 건수도 함께 (예: '12월 7일 관람 1건 · 이번 달 3건')
+            const [, sm, sd] = selected.split('-').map(Number);
+            const monthCount = all.filter((t) => t.watchedAt.startsWith(yearMonth)).length;
+            $('#calSelTitle').textContent = `${sm}월 ${sd}일 ${sel.length ? `관람 ${sel.length}건` : '관람 기록 없음'} · 이번 달 ${monthCount}건`;
             $('#calDayPosters').innerHTML = sel.length
                 ? `<div class="cal-day-posters__grid">${sel.map((ticket) => `
                     <a class="cal-day-poster" href="${url('detail')}?id=${encodeURIComponent(ticket.ticketId)}" aria-label="${esc(ticket.movieTitle)} 티켓 상세 보기">
@@ -2042,7 +2558,7 @@
         const shift = (delta) => {
             const [y, m] = yearMonth.split('-').map(Number);
             yearMonth = ym(new Date(y, m - 1 + delta, 1));
-            selected = `${yearMonth}-01`;
+            selected = latestInMonth(yearMonth) || `${yearMonth}-01`; // 달을 넘기면 그 달의 가장 최근 관람일을 선택
             render();
         };
         $('#prevMonth').onclick = () => shift(-1);
@@ -2069,11 +2585,12 @@
             ${t.rating ? `<p class="d__rating" aria-label="내 평점 ${formatRating(t.rating)}점">★ ${formatRating(t.rating)} / 5</p>` : ''}
             ${t.oneLineReview ? `<p class="d__review">“${esc(t.oneLineReview)}”</p>` : ''}
             ${t.diary ? `<p class="lb">실관람 다이어리</p><p class="d__diary">${esc(t.diary)}</p>` : ''}
+            <section class="d__media" id="detailMedia" hidden></section>
             ${t.tags.length ? `<div class="d__tags">${t.tags.map((g) => `<span class="tag">${esc(g)}</span>`).join('')}</div>` : ''}
             <div class="d__grid">
                 <button type="button" class="btn" data-action="download">티켓 이미지 다운로드</button>
                 <div class="d__share" aria-label="SNS 공유">
-                    <button type="button" class="d__social-btn d__social-btn--instagram" data-action="share" aria-label="인스타그램으로 공유" title="인스타그램으로 공유">
+                    <button type="button" class="d__social-btn d__social-btn--instagram" data-action="share" data-share-target="instagram" aria-label="인스타그램으로 공유" title="인스타그램으로 공유">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <defs>
                                 <linearGradient id="instagramGradient" x1="0" y1="24" x2="24" y2="0" gradientUnits="userSpaceOnUse">
@@ -2087,7 +2604,7 @@
                             <circle cx="17.5" cy="6.8" r="1.2" fill="#F2295B"/>
                         </svg>
                     </button>
-                    <button type="button" class="d__social-btn d__social-btn--kakao" data-action="share" aria-label="카카오톡으로 공유" title="카카오톡으로 공유">
+                    <button type="button" class="d__social-btn d__social-btn--kakao" data-action="share" data-share-target="kakao" aria-label="카카오톡으로 공유" title="카카오톡으로 공유">
                         <svg viewBox="0 0 32 28" aria-hidden="true">
                             <path d="M16 1C7.72 1 1 6.13 1 12.46c0 4.03 2.73 7.57 6.84 9.56l-1.39 5.13a.55.55 0 0 0 .84.6l6.03-4.02c.88.13 1.78.2 2.68.2 8.28 0 15-5.13 15-11.47S24.28 1 16 1Z" fill="#FEE500"/>
                             <path d="M8.2 10.1h1.7v6.2h1.6v-6.2h1.7V8.7H8.2v1.4Zm6.3-1.4-2.2 7.6h1.6l.45-1.65h2.2l.46 1.65h1.67l-2.24-7.6h-1.94Zm.22 4.62.72-2.65.74 2.65h-1.46Zm6.07-4.62h-1.62v7.6h4.45v-1.4h-2.83V8.7Z" fill="#191919"/>
@@ -2097,14 +2614,17 @@
                 <a class="btn btn--soft" href="${url('write')}?ticketId=${t.ticketId}">수정</a>
                 <button type="button" class="btn btn--soft" data-action="delete">삭제</button>
             </div>`;
+        void prepareTicketImage(t); // 공유 버튼을 누르자마자 공유창이 열리도록 이미지를 미리 만든다
+        void renderDetailMedia(t.ticketId);
         $('#detailBody').addEventListener('click', async (e) => {
             const b = e.target.closest('[data-action]'); if (!b) return;
             if (b.dataset.action === 'download') downloadTicket(t);
-            if (b.dataset.action === 'share') shareTicket(t);
+            if (b.dataset.action === 'share') shareTicket(t, b.dataset.shareTarget);
             if (b.dataset.action === 'delete') {
                 if (!(await confirmDialog('이 티켓을 삭제할까요?\n삭제하면 되돌릴 수 없어요.', '삭제'))) return;
                 try {
                     await backend.deleteTicket(t.ticketId);
+                    try { await mediaDeleteOwner(t.ticketId); } catch { /* 사진 정리 실패는 무시 */ }
                     location.replace(url('ticketbook'));
                 } catch (error) {
                     toast(error instanceof AuthError ? error.message : '삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');
@@ -2167,7 +2687,7 @@
             movie.overview,
             chartEntry?.overview,
             synopsisFor(movie.title)
-        ].map((text) => String(text || '').trim()).find(Boolean) || '줄거리 정보를 아직 확인할 수 없습니다.';
+        ].map(cleanOverview).find(Boolean) || '줄거리 정보를 아직 확인할 수 없습니다.';
         $('#movieDetail').innerHTML = `
             <section class="movie-detail">
                 <div class="movie-detail__head">
@@ -2224,7 +2744,7 @@
         const demoReviews = movie.netflixRank
             ? (() => {
                 const rating = netflixTop10Rating(movie.netflixRank);
-                const synopsis = String(movie.overview || '').trim().replace(/[.!?。]+$/g, '') || movie.title;
+                const synopsis = cleanOverview(movie.overview).replace(/[.!?。]+$/g, '') || movie.title;
                 const nicknames = ['필름산책', '오늘의관객', '장면수집가'];
                 return [
                     { author: nicknames[0], content: `${synopsis} 이야기가 기대돼요.`, rating },

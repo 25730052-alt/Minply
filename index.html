@@ -77,7 +77,12 @@
       <section aria-labelledby="communityTitle">
         <div class="sec-head">
           <div>
-            <h3 id="communityTitle">실시간 관객 평점 랭킹 TOP 10</h3>
+            <div class="sec-title-row">
+              <h3 id="communityTitle">3사 통합 관객 평점 TOP 10</h3>
+              <button type="button" class="info-btn" id="communityInfoBtn" aria-expanded="false" aria-controls="communityInfo" aria-label="순위 계산 기준 보기">i</button>
+            </div>
+            <p class="sec-sub">CGV · 롯데시네마 · 메가박스 관람객 평점 종합</p>
+            <p class="sec-info" id="communityInfo" hidden>3사 관객 평점을 영화관별 순위로 환산해 종합한 점수예요. 예매율 0.1% 이상인 영화만 포함해요.</p>
           </div>
         </div>
         <ol class="community-list" id="communityReviews"></ol>

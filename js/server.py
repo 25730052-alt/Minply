@@ -1,6 +1,8 @@
 import csv
+import html
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -200,6 +202,10 @@ def normalize_cgv_chart(payload):
             egg_index = float(item.get("egix") or 0)
         except (TypeError, ValueError):
             egg_index = 0
+        try:
+            egg_count = int(item.get("egixRegCnt") or 0)  # 에그지수에 참여한 관람객 수
+        except (TypeError, ValueError):
+            egg_count = 0
         genre_ids = sorted({
             CGV_GENRE_IDS[genre.strip()]
             for genre in (item.get("genr") or "").split(",")
@@ -207,7 +213,7 @@ def normalize_cgv_chart(payload):
         })
         movies.append({
             "movieId": movie_id,
-            "title": (item.get("movNm") or "제목 미상").strip(),
+            "title": html.unescape(item.get("movNm") or "제목 미상").strip(),
             "posterPath": poster_path,
             "releaseDate": release_date,
             "genreIds": genre_ids,
@@ -217,11 +223,13 @@ def normalize_cgv_chart(payload):
             "cgvChartRank": rank,
             "cgvReservationRate": reservation_rate,
             "cgvEggIndex": egg_index if egg_index > 0 else None,
+            "cgvEggCount": egg_count,
             "cgvAdmissions": format_cgv_admissions(item.get("accAdncCnt")),
         })
-    # CGV 사이트 '무비차트' 탭과 같은 순서(현재 예매 순위)를 그대로 쓴다
-    movies.sort(key=lambda movie: movie["cgvChartRank"])
+    # CGV 사이트 '무비차트' 탭은 API가 준 목록 순서 그대로 보여 준다.
+    # curnAtktRnk 는 예매율이 같을 때 순서가 어긋나는 경우가 있어(예: 5번째 영화가 7위) 다시 정렬하지 않는다.
     for rank, movie in enumerate(movies, start=1):
+        movie["cgvChartRank"] = rank
         movie["rank"] = rank
         movie["cgvRank"] = rank
     if not movies:
@@ -237,6 +245,19 @@ def normalize_cgv_chart(payload):
 
 OVERVIEW_CACHE = {}
 OVERVIEW_CACHE_LOCK = threading.Lock()
+
+
+HTML_TAG_RE = re.compile(r"</?(?:b|i|u|em|strong|span|font|p|div|br|a|sup|sub|small|big|center)(?:\s[^<>]*)?/?>", re.I)
+
+
+def clean_overview(text):
+    """영화관 줄거리에 섞인 HTML(<b>, <br>, &#40; 등)을 지우고 띄어쓰기를 정리한다."""
+    text = str(text or "")
+    text = re.sub(r"<\s*br\s*/?\s*>", " ", text, flags=re.I)
+    text = HTML_TAG_RE.sub("", text)   # 진짜 HTML 태그만 지운다 (<발푸르기스> 같은 글자는 남김)
+    text = html.unescape(text)          # &#40; → (, &lt; → <
+    text = HTML_TAG_RE.sub("", text)   # &lt;b&gt; 처럼 글자로 바뀌어 있던 태그도 지운다
+    return " ".join(text.split())
 
 
 def lookup_overview(title, lotte_code=""):
@@ -275,7 +296,7 @@ def lookup_overview(title, lotte_code=""):
             overview = next((str(r.get("overview") or "").strip() for r in results if str(r.get("overview") or "").strip()), "")
         except Exception:
             overview = ""
-    overview = " ".join(overview.replace("<br>", " ").split())[:600]
+    overview = clean_overview(overview)[:600]
     with OVERVIEW_CACHE_LOCK:
         OVERVIEW_CACHE[key] = overview
     return overview
@@ -344,16 +365,21 @@ def normalize_lotte_chart(payload):
             reservation_rate = float(item.get("BookingRate") or 0)
         except (TypeError, ValueError):
             reservation_rate = 0
+        try:
+            view_score = float(item.get("ViewEvaluation") or 0)  # 롯데시네마 관람평 평점(10점 만점)
+        except (TypeError, ValueError):
+            view_score = 0
         poster_url = (item.get("PosterURL") or "").strip().replace("http://", "https://", 1)
         if poster_url:
             poster_parts = urlsplit(poster_url)
             poster_url = urljoin(f"https://{poster_parts.netloc}/", poster_parts.path.lstrip("/"))
         movies.append({
             "movieCode": movie_code,
-            "title": (item.get("MovieNameKR") or "제목 미상").strip(),
+            "title": html.unescape(item.get("MovieNameKR") or "제목 미상").strip(),
             "posterPath": poster_url,
             "releaseDate": release_date,
             "reservationRate": reservation_rate,
+            "audienceScore": view_score if view_score > 0 else None,
             "source": "lotte",
         })
 
@@ -446,6 +472,10 @@ def normalize_megabox_chart(payload):
             reservation_rate = float(item.get("boxoBokdRt") or item.get("bokdRt") or 0)
         except (TypeError, ValueError):
             reservation_rate = 0
+        try:
+            audience_score = float(item.get("admisYSpoint") or 0)  # 메가박스 실관람 평점(10점 만점)
+        except (TypeError, ValueError):
+            audience_score = 0
         image_path = str(item.get("imgPathNm") or item.get("movieImgPath") or "").strip()
         poster_url = ""
         if image_path:
@@ -454,12 +484,13 @@ def normalize_megabox_chart(payload):
         seen_codes.add(movie_code)
         movies.append({
             "movieCode": movie_code,
-            "title": str(item.get("movieNm") or "제목 미상").strip(),
+            "title": html.unescape(str(item.get("movieNm") or "제목 미상")).strip(),
             "posterPath": poster_url,
             "releaseDate": release_date.isoformat() if release_date else "",
             "siteRank": site_rank or len(movies) + 1,
             "reservationRate": reservation_rate,
-            "overview": str(item.get("movieSynopCn") or "").strip(),
+            "audienceScore": audience_score if audience_score > 0 else None,
+            "overview": clean_overview(item.get("movieSynopCn")),
             "source": "megabox",
         })
 
@@ -662,7 +693,41 @@ def load_csv_fallback():
     return [{"id": genre_id, "name": name} for genre_id, name in sorted(genres.items())], movies
 
 
-CHART_PATHS = {"/api/cgv-chart", "/api/lotte-chart", "/api/megabox-chart"}
+CHART_PATHS = {"/api/cgv-chart", "/api/lotte-chart", "/api/megabox-chart", "/api/poster"}
+# 티켓 이미지(캔버스)에 그릴 포스터를 대신 받아 줄 수 있는 이미지 서버 (이 목록 밖의 주소는 거절)
+POSTER_PROXY_HOSTS = {"cdn.cgv.co.kr", "img.cgv.co.kr", "cf.lottecinema.co.kr", "caching.lottecinema.co.kr",
+                      "img.megabox.co.kr", "image.tmdb.org"}
+POSTER_PROXY_MAX_BYTES = 5 * 1024 * 1024
+
+
+def serve_poster(handler, query):
+    """CGV·롯데시네마 포스터는 브라우저 캔버스에서 쓸 수 없어서(CORS) 서버가 받아 CORS 허용 헤더를 붙여 돌려준다."""
+    target = (parse_qs(query).get("url") or [""])[0]
+    parts = urlsplit(target)
+    if parts.scheme not in ("http", "https") or parts.hostname not in POSTER_PROXY_HOSTS:
+        send_json(handler, 400, {"error": "poster url is not allowed"})
+        return
+    try:
+        request = Request(target.replace("http://", "https://", 1), headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+            "Accept": "image/avif,image/webp,image/*,*/*;q=0.8",
+        })
+        with urlopen(request, timeout=10) as response:
+            content_type = response.headers.get("Content-Type", "")
+            body = response.read(POSTER_PROXY_MAX_BYTES + 1)
+        if not content_type.startswith("image/") or len(body) > POSTER_PROXY_MAX_BYTES:
+            raise ValueError("not an image")
+    except Exception as error:
+        print(f"Poster proxy failed: {error}", file=sys.stderr)
+        send_json(handler, 502, {"error": "poster is unavailable"})
+        return
+    handler.send_response(200)
+    handler.send_header("Content-Type", content_type)
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "public, max-age=86400")
+    send_cors_headers(handler)
+    handler.end_headers()
+    handler.wfile.write(body)
 
 
 def send_cors_headers(handler):
@@ -696,6 +761,9 @@ class MovieRequestHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         request = urlsplit(self.path)
+        if request.path == "/api/poster":
+            serve_poster(self, request.query)
+            return
         if request.path == "/api/cgv-chart":
             try:
                 send_json(self, 200, serve_cgv_chart())

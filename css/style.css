@@ -10,8 +10,8 @@
     --g300: #c4c4bf;
     --g400: #9b9b96;
     --g500: #6f6f6b;
-    --g700: #293e56;
-    --ink: #13283f;
+    --g700: #2c2c32;   /* v0.6.26: 남색(#293e56) → 블랙 계열 */
+    --ink: #17171c;    /* v0.6.26: 남색(#13283f) → 필름 블랙 */
     --danger: #5a5a57;
 }
 
@@ -214,7 +214,7 @@ ul { list-style: none; }
     min-height: 146px; padding: 20px 18px; overflow: hidden;
     border: 1px solid var(--g100); border-radius: 14px;
     background: linear-gradient(135deg, var(--g50), var(--paper));
-    color: var(--ink); box-shadow: 0 7px 20px rgba(19, 40, 63, .07);
+    color: var(--ink); box-shadow: 0 7px 20px rgba(0, 0, 0, .07);
 }
 .hero__copy { min-width: 0; }
 .hero__eyebrow { color: var(--g500); font-size: 9px; font-weight: 800; letter-spacing: .12em; }
@@ -271,7 +271,7 @@ ul { list-style: none; }
 .chart-dots { display: flex; justify-content: center; align-items: center; gap: 5px; margin-top: 2px; padding: 4px 0 2px; }
 .chart-dots[hidden] { display: none; }
 .chart-dot { flex: none; width: 5px; height: 5px; padding: 0; border: 0; border-radius: 999px; background: #d4d3dc; cursor: pointer; transition: width .3s ease, background-color .3s ease; }
-.chart-dot.is-active { width: 16px; background: #6c5bb3; }
+.chart-dot.is-active { width: 16px; background: var(--film, #17171c); } /* v0.6.25: 보라 → 필름 검정 */
 .chart-dot:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
     .cgv-chart-card { transition: none; }
@@ -570,3 +570,157 @@ body { min-height: 0 !important; }
 .score-stars::before { content: '★★★★★'; }
 .score-stars > span { position: absolute; top: 0; left: 0; overflow: hidden; white-space: nowrap; color: #f5b301; }
 .score-stars > span::before { content: '★★★★★'; }
+
+/* v0.6.9 — 3사 통합 관객 평점: 영화관별 원래 점수 칩 */
+.sec-sub { margin-top: 2px; color: var(--g500, #8a8a8a); font-size: 11px; }
+.community-review__movie .community-review__theaters { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; white-space: normal; }
+.community-review__theaters b {
+    padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; line-height: 1.6;
+    background: var(--g100, #f1f1ef); color: var(--g700, #555);
+}
+.community-review__theaters b.is-cgv { background: #fdeceb; color: #c4161c; }
+.community-review__theaters b.is-lotte { background: #fdeef0; color: #d1213a; }
+.community-review__theaters b.is-megabox { background: #efeaf8; color: #503396; }
+
+/* v0.6.10 — 검색 결과: 개봉 예정작 표시 */
+.badge.badge--upcoming { z-index: 3; top: 6px; left: 6px; padding: 2px 8px; background: #6b4ce6; color: #fff; font-size: 10px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+
+/* v0.6.13 — 통합 평점 제목 옆 계산 기준(i) 버튼 */
+.sec-title-row { display: flex; align-items: center; gap: 6px; }
+.info-btn {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 18px; height: 18px; padding: 0; border: 1.5px solid var(--g400, #b5b5b0); border-radius: 50%;
+    background: transparent; color: var(--g500, #8a8a8a); font: italic 700 11px/1 Georgia, 'Times New Roman', serif; cursor: pointer;
+}
+.info-btn:hover, .info-btn.is-open { border-color: var(--ink, #222); color: var(--ink, #222); }
+.info-btn:focus-visible { outline: 2px solid var(--ink, #222); outline-offset: 2px; }
+.sec-info {
+    margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+    background: var(--g100, #f1f1ef); color: var(--g700, #555); font-size: 11.5px; line-height: 1.55; word-break: keep-all;
+}
+.sec-info[hidden] { display: none; }
+
+/* v0.6.16 — 마이 티켓북: 가장 최근에 작성한 티켓 NEW 표시 */
+.badge.badge--new { z-index: 3; padding: 2px 8px; background: #e5392b; color: #fff; letter-spacing: .04em; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+
+/* v0.6.18 — 관람 사진 · 동영상 */
+.media-field { margin-top: 4px; }
+.media-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.media-thumb { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--g100); }
+.media-thumb__open { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.media-thumb__open img, .media-thumb__open video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.media-thumb__play {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+    color: #fff; font-size: 16px; background: rgba(0, 0, 0, .25); text-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+}
+.media-thumb__remove {
+    position: absolute; top: 4px; right: 4px; display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; font-size: 11px;
+}
+.media-add {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 1;
+    border: 1.5px dashed var(--g400); border-radius: 10px; color: var(--g500); font-size: 10px; font-weight: 700; cursor: pointer;
+}
+.media-add i { font-size: 18px; }
+.media-add:hover { border-color: var(--g700); color: var(--g700); }
+.media-note { margin-top: 6px; color: var(--g500); font-size: 10.5px; line-height: 1.5; }
+.media-note i { font-size: 9px; }
+.d__media { margin-top: 14px; }
+.d__media[hidden] { display: none; }
+.media-grid--view { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.media-viewer { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .92); }
+.media-viewer__stage { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 56px 12px; }
+.media-viewer__stage img, .media-viewer__stage video { max-width: 100%; max-height: 100%; border-radius: 6px; }
+.media-viewer__close, .media-viewer__nav {
+    position: absolute; display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; font-size: 16px;
+}
+.media-viewer__close { top: calc(12px + env(safe-area-inset-top)); right: 12px; }
+.media-viewer__nav--prev { left: 10px; top: 50%; transform: translateY(-50%); }
+.media-viewer__nav--next { right: 10px; top: 50%; transform: translateY(-50%); }
+.media-viewer__count { position: absolute; bottom: calc(16px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, .8); font-size: 12px; }
+
+/* v0.6.21 — 캘린더: 그날의 사진을 날짜 칸에 */
+.cal__d.has-photo { padding: 0; overflow: hidden; border-color: transparent; }
+.cal__photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.cal__d.has-photo > span {
+    position: absolute; top: 3px; left: 4px; z-index: 1;
+    color: #fff; font-weight: 800; text-shadow: 0 1px 3px rgba(0, 0, 0, .7);
+}
+.cal__d.has-photo.is-today > span { padding: 0 3px; background: var(--g700); text-shadow: none; }
+.cal__d.has-photo::after { display: none; }
+.cal__d.has-photo.is-out .cal__photo { opacity: .45; }
+.cal__d.has-photo.is-sel { outline-width: 3px; }
+
+/* =====================================================================
+   v0.6.24 — 필름 스트립 디자인
+   검은 필름 띠 + 구멍(스프로킷) 줄을 CSS로만 그린다 (이미지 파일 없음).
+   구멍 모양은 작은 SVG(둥근 사각형)를 반복해서 깐다.
+   ===================================================================== */
+:root {
+    --film: #17171c;          /* 필름 바탕 */
+    --film-frame: #24242b;    /* 필름 칸(프레임) */
+    --film-text: #ecebe6;
+    --film-sub: #8d8d96;
+    --film-light: #f5b301;    /* 영사기 불빛 같은 강조색 */
+    --film-holes-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Crect x='3' y='0' width='10' height='8' rx='2' fill='white'/%3E%3C/svg%3E");
+    --film-holes-y: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='16'%3E%3Crect x='0' y='3' width='8' height='10' rx='2' fill='white'/%3E%3C/svg%3E");
+}
+
+/* --- 홈 상단 카드: 가로 필름 띠 (위·아래 구멍 줄) --- */
+.hero {
+    position: relative; min-height: 150px; padding: 30px 20px;
+    border: 0; border-radius: 10px; background: var(--film); color: var(--film-text);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .18);
+}
+.hero::before, .hero::after {
+    content: ""; position: absolute; left: 8px; right: 8px; height: 8px;
+    background: var(--film-holes-x) repeat-x center / 16px 8px; opacity: .92;
+}
+.hero::before { top: 9px; }
+.hero::after { bottom: 9px; }
+.hero__eyebrow { color: var(--film-light); }
+.hero__title { color: var(--film-text); }
+.hero__desc { color: var(--film-sub); }
+.hero__action { background: var(--film-light); color: var(--film); }
+
+/* --- 마이 티켓북·찜한 영화 포스터 격자: 세로 필름 롤 (왼쪽·오른쪽 구멍 줄) --- */
+#myGrid, #likeGrid {
+    position: relative; padding: 16px 26px; gap: 16px 8px;
+    border-radius: 8px; background: var(--film);
+}
+#myGrid::before, #myGrid::after, #likeGrid::before, #likeGrid::after {
+    content: ""; position: absolute; top: 8px; bottom: 8px; width: 8px;
+    background: var(--film-holes-y) repeat-y center / 8px 16px; opacity: .92;
+}
+#myGrid::before, #likeGrid::before { left: 9px; }
+#myGrid::after, #likeGrid::after { right: 9px; }
+#myGrid .card, #likeGrid .card { padding: 5px 5px 7px; border-radius: 6px; background: var(--film-frame); }
+#myGrid .card .poster, #likeGrid .card .poster { border-radius: 3px; }
+#myGrid .card__t, #likeGrid .card__t { color: var(--film-text); font-size: 11.5px; }
+#myGrid .card__m, #likeGrid .card__m { color: var(--film-sub); font-size: 10.5px; }
+#myGrid .empty-note { border-color: #4a4a52; color: var(--film-sub); }
+#likeGrid .card-wrap__poster { top: 5px; left: 5px; right: 5px; }
+
+/* --- 캘린더: 가로 필름 띠, 날짜 칸이 필름 프레임 --- */
+#calGrid {
+    position: relative; gap: 4px; padding: 22px 8px;
+    border-radius: 8px; background: var(--film);
+}
+#calGrid::before, #calGrid::after {
+    content: ""; position: absolute; left: 8px; right: 8px; height: 8px;
+    background: var(--film-holes-x) repeat-x center / 16px 8px; opacity: .92;
+}
+#calGrid::before { top: 7px; }
+#calGrid::after { bottom: 7px; }
+#calGrid .cal__d { height: 56px; border: 0; border-radius: 4px; background: var(--film-frame); color: #c9c9d1; }
+#calGrid .cal__d.is-out { background: #1d1d23; color: #55555e; }
+#calGrid .cal__d.is-today > span { padding: 0 3px; border-radius: 3px; background: var(--film-text); color: var(--film); }
+#calGrid .cal__d.is-sel { outline: 2px solid var(--film-light); outline-offset: -2px; color: #fff; }
+#calGrid .cal__d.has-record::after { background: var(--film-light); }
+#calGrid .cal__d.is-out.has-record::after { background: #6b5a1e; }
+#calGrid .cal__d.has-photo.is-sel { outline-width: 3px; }
+.cal--wk { padding: 0 8px; }
+.cal-summary { background: var(--film); color: var(--film-text); }
+.cal-summary strong { color: var(--film-text); }
+
