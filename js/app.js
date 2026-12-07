@@ -1941,26 +1941,6 @@
         };
     }
 
-    async function loadSamples() {
-        const list = data.samples.map((s) => {
-            const movie = movieById(s.movieId);
-            if (!movie) return null;
-            return {
-                movieId: movie.movieId, movieTitle: movie.title, posterUrl: movie.posterPath,
-                watchedAt: `${ym(today)}-${pad(s.dayOfMonth)}`, viewType: s.viewType, place: s.place, oneLineReview: s.oneLineReview,
-                diary: s.diary, tags: s.tags, isPublic: false, rating: 0, ticketImageUrl: ''
-            };
-        }).filter(Boolean);
-        try {
-            const created = await backend.saveTickets(list);
-            data.tickets.push(...created);
-            toast(`샘플 티켓 ${created.length}장을 불러왔어요`);
-            initTicketbook();
-        } catch (error) {
-            toast(error instanceof AuthError ? error.message : '샘플 티켓을 저장하지 못했어요');
-        }
-    }
-
     /* 마이 티켓북 > 찜한 영화 (ticketbook.html?view=likes) */
     function initLikes() {
         $$('.seg a').forEach((a) => {
@@ -1975,7 +1955,9 @@
         const render = () => {
             const list = data.favorites;
             $('#likeEmpty').hidden = list.length > 0;
-            $('#likeCount').hidden = list.length === 0;
+            /* 빈 상태일 때 개수 줄과 빈 격자를 숨겨 포스터 모아보기·캘린더 빈 상태와 같은 간격으로 */
+            $('#likeView .resultbar').hidden = list.length === 0;
+            $('#likeGrid').hidden = list.length === 0;
             $('#likeCount').textContent = `총 ${list.length}편`;
             $('#likeGrid').innerHTML = list.map((f) => `
                 <div class="card-wrap">
@@ -2015,7 +1997,6 @@
         renderTagChips(renderGrid);
         renderGrid();
         $('#mySort').onchange = (e) => { my.sort = e.target.value; persistMy(); renderGrid(); };
-        $('#loadSampleBtn').onclick = loadSamples;
     }
 
     function initCalendar() {
